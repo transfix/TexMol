@@ -32,11 +32,12 @@ patches: []
 depends:
   build: []
   runtime:
-    # The main document's meta.min_libcvc: cvc://components/mol/surface.ari, and data-new,
-    # data-close, the mesh encoder and python: optional: (transfix/libcvc#1755). ariglx brings
-    # python312, numpy and pycvc into the prefix.
+    # The main document's meta.min_libcvc: cvc://components/mol/surface.ari
+    # (transfix/libcvc#1828, after v4.0.16), and data-new, data-close, the mesh encoder and
+    # python: optional: (transfix/libcvc#1755). ariglx brings python312, numpy and pycvc into the
+    # prefix.
     - name: ariglx
-      version: ">=4.0.16"
+      version: ">=4.0.17"
   host_tools: []
 
 build:

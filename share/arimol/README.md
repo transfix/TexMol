@@ -15,14 +15,16 @@ the way [nicotina](https://github.com/cy-pca/nicotina) is. It links nothing of T
 application's sources, the GPL-headed ones among them (`THIRD_PARTY_NOTICES.md`), are not part of
 it.
 
-> **Status: AM1, arimol v1.** It needs libcvc 4.0.16 or newer (`meta.min_libcvc`): the
-> molecular surface window (`cvc://components/mol/surface.ari`), and `data-new`, `data-close`, the
-> mesh encoder and optional `python:` blocks (transfix/libcvc#1755).
+> **Status: AM1, arimol v1.** It needs libcvc 4.0.17 or newer (`meta.min_libcvc`): the
+> molecular surface window (`cvc://components/mol/surface.ari`, transfix/libcvc#1828, which missed
+> v4.0.16), and `data-new`, `data-close`, the mesh encoder and optional `python:` blocks
+> (transfix/libcvc#1755). Until 4.0.17 is on cvcpkg.org, arimol runs on an arigl built from
+> libcvc master.
 
 ## Running it
 
 ```bash
-cvcpkg install ariglx                # libcvc 4.0.16 or newer
+cvcpkg install ariglx                # libcvc 4.0.17 or newer
 bin/arimol                           # a window: ariglx run share/arimol/main.ari
 bin/arimol -- 1grl.pdb map.rawiv     # with datasets open (files, or https:// with --net-allow)
 bin/arimol --no-python               # the stock arigl: no Python console, extensions or programs

@@ -52,9 +52,9 @@ meta:
   name: arimol
   description: "TexMol as an Ariadne application: open molecules, volumes and surfaces, draw molecules in their styles, and make their surfaces, pockets and tunnels, and secondary structures"
   author: cvc
-  # cvc://components/mol/surface.ari, and data-new, data-close, the mesh encoder and python:
-  # optional: (transfix/libcvc#1755).
-  min_libcvc: 4.0.16
+  # cvc://components/mol/surface.ari (transfix/libcvc#1828, after v4.0.16 was tagged), and
+  # data-new, data-close, the mesh encoder and python: optional: (transfix/libcvc#1755).
+  min_libcvc: 4.0.17
   # Its icon, as the shell's Apps menu and Launcher show it (libcvc's
   # docs/roadmap/ARIADNE_SHELL.md 4.9).
   icons:

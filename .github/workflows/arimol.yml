@@ -1,7 +1,8 @@
 name: arimol
 
 # arimol's tests (tests/arimol/run.sh), on pull requests and pushes that touch it: the launcher and
-# the recipe's install, the arimol Python package, `ariglx check`, the main window as text, an
+# the recipe's install, the arimol Python package, `ariglx check`, the main window as text, the
+# `arigl test` documents (tests/arimol/*_test.ari: the datasets and every tool on 1GRL), an
 # extension and a program in arimol's context, and the main window against its golden image under
 # Xvfb with Mesa.
 #

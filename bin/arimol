@@ -22,7 +22,7 @@
 # The documents are in <prefix>/share/arimol, where <prefix> is this script's directory's parent,
 # so the same script works from an install and from a checkout. ariglx and arigl are taken from
 # <prefix>/bin, else from PATH; ARIMOL_ARIGL names another (a libcvc build). arimol needs libcvc
-# 4.0.16 or newer (its main.ari's meta.min_libcvc).
+# 4.0.17 or newer (its main.ari's meta.min_libcvc).
 set -eu
 
 me=arimol
