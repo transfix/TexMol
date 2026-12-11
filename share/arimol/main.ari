@@ -1,0 +1,869 @@
+# main.ari — arimol: TexMol as an Ariadne application (libcvc's
+# docs/roadmap/VOLROVER-TEXMOL-APPS-ROADMAP.md §6, AM1). It is a document and nothing else: every
+# node type, job and verb it uses is libcvc's, and every tool window is a component of libcvc's
+# library, include:d from its collections (cvc://components/mol/, mesh/, volume/, dev/). It runs in
+# ariglx, arigl with an embedded Python: Python extensions and Python programs work in its context
+# (the python: block below, python/arimol/__init__.py), and, without its Python, in the stock
+# arigl. It lives here, beside TexMol's Qt application, until it reaches parity (AM3).
+# It is built the way arirov is (transfix/volrover's share/arirov/main.ari).
+#
+#   bin/arimol [-- FILE-or-URI...]   (ariglx run share/arimol/main.ari, from an install or checkout)
+#   bin/arimol --no-python           (the stock arigl: no console, no extensions)
+#   bin/arimol --app prog.py         (a Python program in arimol's context)
+#   ariglx run share/arimol/main.ari [FILE-or-URI...]
+#
+# Its arguments are datasets to open at start, each a file (relative paths are this directory's;
+# bin/arimol makes them absolute) or a URI (https:// with the host's --net-allow, cvcpkg://).
+#
+# The data. The app's datasets are on the state tree under its prefix, data.d0, data.d1, ...: a
+# slot each, never reused. File > Open reads the file the user picks into a new slot (file_dialog,
+# data-open): a molecule (.pdb, .ent, .pqr, .xyzr, decoded as a molecule), a volume (.rawiv, .mrc,
+# ...) or a surface (.off, .ply, ...). A tool's result goes in a new slot too (data-new, then
+# data-put). The data browser lists them, a row each at app.sets.<i>: slot, k (the slot's number),
+# name (its label, which Rename changes), kind (molecule, volume, geometry, other; "" while it
+# loads) and shown. Close takes the dataset away (data-close), and its memory with it.
+#
+# The current molecule, volume and geometry. Each tool takes the current dataset of its kind as its
+# input: data.molecule is a dataset of the app's own whose molecule is the current one's (data-put
+# of that very molecule: no copy), and likewise data.volume and data.geometry. The Molecule window
+# styles the current molecule (the `molecule` node views data.molecule) and the Molecular surface
+# window makes its surface; the raycast draws the current volume; pockets and tunnels and the
+# secondary structures take the current geometry, a surface. Making another dataset current in the
+# data browser moves them all to it.
+#
+# The main view shows the current molecule in the Molecule window's style, each other shown
+# molecule and each shown geometry (a node per slot, repeat: app.next), and the current volume,
+# raycast. A molecule made current is framed once its view is built.
+#
+# Results. Each tool runs as -start jobs beside the frame, and its component puts each finished
+# result in an output dataset of its own (data.<tool>_out), from on_tick. The app takes each new
+# result from there into a new dataset, named for the tool and its input. A new surface is made the
+# current geometry, so pockets and tunnels and the secondary structures take it next. The Jobs
+# window lists every tool's progress, with Stop.
+#
+# Not here yet (the roadmap's §6.3):
+#   - the HLS surface (TexMol's SES by higher-order level sets), volume/hls_surface.ari with its
+#     atoms input: V4, transfix/libcvc#1816. Its window joins once it is in a libcvc release; the
+#     Surfaces menu shows it, disabled, until then;
+#   - pockets by morphology (mol/pockets, T2), the molecular characteristics and the docking
+#     filters (T3), curvatures and Coulomb colouring (T6), and F2Dock (aridock, F3 and F4).
+
+meta:
+  name: arimol
+  description: "TexMol as an Ariadne application: open molecules, volumes and surfaces, draw molecules in their styles, and make their surfaces, pockets and tunnels, and secondary structures"
+  author: cvc
+  # cvc://components/mol/surface.ari, and data-new, data-close, the mesh encoder and python:
+  # optional: (transfix/libcvc#1755).
+  min_libcvc: 4.0.16
+  # Its icon, as the shell's Apps menu and Launcher show it (libcvc's
+  # docs/roadmap/ARIADNE_SHELL.md 4.9).
+  icons:
+    - { src: icons/arimol-16.png, size: 16 }
+    - { src: icons/arimol-32.png, size: 32 }
+    - { src: icons/arimol-64.png, size: 64 }
+    - { src: icons/arimol-128.png, size: 128 }
+
+requires:
+  - gl.scene                       # the main view: molecules, surfaces, the raycast
+  - table                          # the data browser and the Jobs window
+  - tree                           # the selected dataset's outputs
+  - ui.menubar
+  - state-info                     # the state inspector (View > Dev tools)
+  - state-set-typed
+
+# The molecule node type (libcvc's cvcGL, M0b): ball-and-stick, space filling, sticks and cartoons.
+customs:
+  - node: molecule
+    required: true
+
+# Python, where a scripting host runs the block (ariglx, arix, ariglx-web): the console (View > Dev
+# tools > Python console) and the extensions. python/arimol/__init__.py is the package extensions
+# and programs import; load_extensions() imports each one $ARIMOL_EXTENSIONS names or an installed
+# package registers (entry points, group arimol.extensions) and calls its setup(host). A stock host
+# skips the block and hides the console's menu item: no tool needs Python (the roadmap's §1, rule
+# 5), so the same document runs in the stock arigl.
+python:
+  optional: true
+  console: true
+  path: [python]
+  source: |
+    # arimol's console: each cell runs in this namespace. The app's state is the document's, so
+    # pycvc reads its datasets as any host does (pycvc.data_wait, data_molecule, ...), and
+    # arimol.datasets(), arimol.open_dataset(uri) and arimol.host() are at hand.
+    import math
+    import arimol
+    arimol.load_extensions()
+
+import:
+  - cvc://components/mol/molecule_view.ari
+  - cvc://components/mol/surface.ari
+  # The HLS surface joins here once it is in a libcvc release (V4, transfix/libcvc#1816):
+  #   - cvc://components/volume/hls_surface.ari
+  - cvc://components/mesh/pocket_tunnel.ari
+  - cvc://components/mesh/secondary_structures.ari
+  - cvc://components/volume/transfer_function.ari
+  - cvc://components/volume/volren_controls.ari
+  - cvc://components/dev/processes.ari
+  - cvc://components/dev/py_console.ari
+  - cvc://components/dev/state_inspector.ari
+  - cvc://components/dev/exec_console.ari
+  - cvc://components/viewer_settings.ari
+  - cvc://components/camera_controls.ari
+  - cvc://components/stage_lighting.ari
+
+state:
+  app:
+    sets: { count: 0 }             # the data browser's rows
+    next: 0                        # the slots made: data.d0 .. data.d<next-1>
+    selected: ""                   # the selected row's slot
+    current: { molecule: "", volume: "", geometry: "" }   # the current dataset of each kind
+    pick: { molecule: "", volume: "", geometry: "" }      # the current ones' names (the combos)
+    names: { molecule: "", volume: "", geometry: "" }     # each kind's names, a line each
+    view: { render: 0, molecule: 0 }   # the main view: the current volume, the current molecule
+    framed: ""                     # the current molecule's bounds the camera last framed
+    reframe: 0                     # 1: frame the current molecule once its view is built
+    status: "File > Open... reads a molecule (.pdb, .pqr, .xyzr), a volume or a surface."
+    ui:
+      open: 0                      # the file dialog shows while this is true
+      file: ""                     # the picked file's handle
+      alert: 0                     # the message box shows while this is true
+      alert_text: ""
+      subject: ""                  # the dataset Rename... or Save... asks about, by name
+      rename: 0
+      new_name: ""
+      save: 0
+      save_name: ""
+      answer: ""
+    outputs_of: ""                 # whose keys app.outputs lists (the Outputs tree): slot@rev
+    # The Jobs window's rows: each tool's job keys (job_keys: busy, stoppable, status, progress,
+    # phase, pid) and, for a node's work, the request key that stops it.
+    jobs:
+      count: 3
+      "0": { name: Molecular surface, keys: mol_surface, request: "" }
+      "1": { name: Pockets and tunnels, keys: pocket_tunnel, request: "" }
+      "2": { name: Secondary structures, keys: secondary_structures, request: "" }
+  # The windows that start closed (a window's open state is tree.<id>.open, libcvc's docs/ARIADNE.md §5.9).
+  tree:
+    molecule_view: { open: 0 }
+    mol_surface: { open: 0 }
+    pocket_tunnel: { open: 0 }
+    secondary_structures: { open: 0 }
+    transfer_function: { open: 0 }
+    volren_controls: { open: 0 }
+    viewer_settings: { open: 0 }
+    camera_controls: { open: 0 }
+    stage_lighting: { open: 0 }
+    jobs: { open: 0 }
+    processes: { open: 0 }
+    py_console: { open: 0 }
+    state_inspector: { open: 0 }
+    exec_console: { open: 0 }
+    about: { open: 0 }
+
+init: |
+  ; The tools' output datasets: each component's step puts its results in its own, and
+  ; arimol-take-results takes each new one into a dataset of its own.
+  (for out (arimol-outs) (arimol-fresh-out out))
+  ; The datasets named on the command line (argv), each into a slot of its own; a page names them
+  ; in its config's args.
+  (if (state-exists "argv")
+      (for uri (state-data-get "argv") (if (!= uri "") (arimol-load uri))))
+
+on_tick: |
+  (mol-surface-step "mol_surface" "su_out")
+  (pocket-tunnel-step "pocket_tunnel" "pt_out")
+  (secondary-structures-step "secondary_structures" "ss_out")
+  (processes-step "processes")
+  (state-inspector-step "state_inspector")
+  (exec-console-step "exec_console")
+  (arimol-tick)
+
+functions: |
+  ; ---- the data browser's rows: app.sets.<i>.{slot, k, name, kind, shown} ----------------------
+  (defun arimol-count () (int (or (state-get "app.sets.count") "0")))
+  (defun arimol-row (i) (str-concat "app.sets." i))
+  (defun arimol-field (i f) (state-get (str-concat "app.sets." i "." f)))
+  ; The row holding SLOT, or -1.
+  (defun arimol-row-of (slot)
+    (set found -1)
+    (for i (range (arimol-count))
+      (if (= (arimol-field i "slot") slot) (set found i) #f))
+    found)
+  (defun arimol-name (slot)
+    (set i (arimol-row-of slot))
+    (if (>= i 0) (arimol-field i "name") ""))
+  (defun arimol-kind (slot)
+    (set i (arimol-row-of slot))
+    (if (>= i 0) (arimol-field i "kind") ""))
+  ; NAME, or NAME 2, NAME 3, ...: no two rows share a name (the combos list them by name).
+  (defun arimol-name-taken (name)
+    (set taken #f)
+    (for i (range (arimol-count))
+      (if (= (arimol-field i "name") name) (set taken #t) #f))
+    taken)
+  (defun arimol-unique (name)
+    (set out name)
+    (set n 1)
+    (while (arimol-name-taken out)
+      (set n (+ n 1))
+      (set out (str-concat name " " n)))
+    out)
+  ; The last part of a path or a file's name, without its extension: /data/1grl.pdb -> 1grl.
+  (defun arimol-stem (path)
+    (set parts (string.split (string.replace path "\\" "/") "/"))
+    (set file (nth parts (- (length parts) 1)))
+    (set bits (string.split file "."))
+    (if (> (length bits) 1) (string.join (slice bits 0 (- (length bits) 1)) ".") file))
+  ; A new slot, data.d<k>, and its number.
+  (defun arimol-new-slot ()
+    (set k (int (or (state-get "app.next") "0")))
+    (state-set "app.next" (str (+ k 1)))
+    k)
+  ; A row for the dataset in slot K: NAME made unique, KIND ("" while it loads), shown, selected.
+  (defun arimol-add-row (k name kind shown)
+    (set i (arimol-count))
+    (set row (arimol-row i))
+    (state-set (str-concat row ".slot") (str-concat "d" k))
+    (state-set (str-concat row ".k") (str k))
+    (state-set (str-concat row ".name") (arimol-unique name))
+    (state-set (str-concat row ".kind") kind)
+    (state-set (str-concat row ".shown") shown)
+    (state-set (str-concat "app.slot." k ".shown") shown)
+    (state-set "app.sets.count" (str (+ i 1)))
+    (state-set "app.selected" (str-concat "d" k))
+    (str-concat "d" k))
+  ; A dataset's kind, from what its decoder wrote.
+  (defun arimol-kind-of (slot)
+    (set d (str-concat "data." slot "."))
+    (if (state-exists (str-concat d "molecule")) "molecule"
+        (if (state-exists (str-concat d "volume")) "volume"
+            (if (state-exists (str-concat d "geometry")) "geometry" "other"))))
+  ; The kinds a dataset can be the current one of; each is also the output its data is in.
+  (defun arimol-kinds () (list "molecule" "volume" "geometry"))
+  (defun arimol-current-kind (kind)
+    (or (= kind "molecule") (= kind "volume") (= kind "geometry")))
+  (defun arimol-status (text) (state-set "app.status" text))
+  (defun arimol-alert (text)
+    (state-set "app.ui.alert_text" text)
+    (state-set "app.ui.alert" #t))
+
+  ; ---- opening ----------------------------------------------------------------------------------
+  ; File > Open: the file the user picked (its handle, from the file dialog), into a new slot. Its
+  ; kind is known once it is read (arimol-tick).
+  (defun arimol-open (h)
+    (if (or (is-null h) (= h "")) #f
+        (begin
+          (set k (arimol-new-slot))
+          (data-open (str-concat "d" k) h)
+          (arimol-status (str-concat "Opening " (get-attr (file-info h) "name") "..."))
+          (arimol-add-row k (arimol-stem (get-attr (file-info h) "name")) "" "1"))))
+  ; A file or URI, into a new slot: a script's or a test's way in (the app's own data, never a
+  ; component's). A relative path is the document's directory's (data-load).
+  (defun arimol-load (uri)
+    (set k (arimol-new-slot))
+    (data-load (str-concat "d" k) uri)
+    (arimol-add-row k (arimol-stem uri) "" "1"))
+
+  ; ---- the current dataset of each kind ---------------------------------------------------------
+  ; SLOT made the current dataset of its kind: data.<kind> (molecule, volume or geometry), a
+  ; dataset of the app's own, holds the very data SLOT holds, and the tools of that kind view it. A
+  ; molecule is framed once its view is built.
+  (defun arimol-make-current (slot)
+    (set kind (arimol-kind slot))
+    (if (arimol-current-kind kind)
+        (begin
+          (if (state-exists (str-concat "data." kind)) #f (data-new kind))
+          (data-put kind kind (state-data-get (str-concat "data." slot "." kind)))
+          (state-set (str-concat "app.current." kind) slot)
+          (state-set (str-concat "app.pick." kind) (arimol-name slot))
+          (if (= kind "molecule") (state-set "app.reframe" "1") #f)
+          (arimol-status (str-concat (arimol-name slot) " is the current " kind)))
+        (arimol-status (str-concat (arimol-name slot) " is a " kind ": no tool takes it"))))
+  ; No current dataset of KIND (its last one closed): the tools' input goes.
+  (defun arimol-clear-current (kind)
+    (data-close kind)
+    (state-set (str-concat "app.current." kind) "")
+    (state-set (str-concat "app.pick." kind) ""))
+  ; The first dataset of KIND, made current; #f when there is none.
+  (defun arimol-adopt-first (kind)
+    (set slot "")
+    (for i (range (arimol-count))
+      (if (and (= slot "") (= (arimol-field i "kind") kind)) (set slot (arimol-field i "slot")) #f))
+    (if (= slot "") #f (begin (arimol-make-current slot) #t)))
+  ; A combo picked a name: that dataset made current.
+  (defun arimol-pick (kind)
+    (set name (state-get (str-concat "app.pick." kind)))
+    (for i (range (arimol-count))
+      (if (and (= (arimol-field i "name") name) (= (arimol-field i "kind") kind)
+               (!= (arimol-field i "slot") (state-get (str-concat "app.current." kind))))
+          (arimol-make-current (arimol-field i "slot"))
+          #f)))
+  ; app.names.<kind>: the names of the datasets of each kind, a line each, for the combos' options
+  ; (the read lane that draws them has no functions of the document's, ARIADNE.md §6.6).
+  (defun arimol-refresh-names ()
+    (for kind (arimol-kinds)
+      (set names "")
+      (for i (range (arimol-count))
+        (if (= (arimol-field i "kind") kind)
+            (set names (if (= names "") (arimol-field i "name")
+                           (str-concat names "\n" (arimol-field i "name"))))
+            #f))
+      (if (!= (or (state-get (str-concat "app.names." kind)) "") names)
+          (state-set (str-concat "app.names." kind) names)
+          #f)))
+
+  ; ---- rename, save, close ----------------------------------------------------------------------
+  ; Rename... and Save... for SLOT: the dialog shows its name (app.ui.subject) and starts from its
+  ; name, or the file name Save would write.
+  (defun arimol-ask-rename (slot)
+    (if (= (or slot "") "") #f
+        (begin
+          (state-set "app.selected" slot)
+          (state-set "app.ui.subject" (arimol-name slot))
+          (state-set "app.ui.new_name" (arimol-name slot))
+          (state-set "app.ui.rename" #t))))
+  (defun arimol-ask-save (slot)
+    (if (= (or slot "") "") #f
+        (begin
+          (state-set "app.selected" slot)
+          (state-set "app.ui.subject" (arimol-name slot))
+          (state-set "app.ui.save_name" (arimol-save-name slot))
+          (state-set "app.ui.save" #t))))
+  (defun arimol-rename (slot name)
+    (set i (arimol-row-of slot))
+    (if (or (< i 0) (= name "") (= name (arimol-field i "name"))) #f
+        (begin
+          (set kind (arimol-field i "kind"))
+          (state-set (str-concat (arimol-row i) ".name") (arimol-unique name))
+          (if (= (state-get (str-concat "app.current." kind)) slot)
+              (state-set (str-concat "app.pick." kind) (arimol-field i "name"))
+              #f))))
+  ; The file name Save starts from: the dataset's name and its kind's extension.
+  (defun arimol-save-name (slot)
+    (set kind (arimol-kind slot))
+    (str-concat (arimol-name slot)
+                (if (= kind "molecule") ".pdb"
+                    (if (= kind "volume") ".rawiv"
+                        (if (= kind "geometry") ".off" "")))))
+  ; Save SLOT's data as FILE, through the app's encoders: a name alone is the app's directory's, a
+  ; whole path anywhere; a browser page downloads it.
+  (defun arimol-save (slot file)
+    (set kind (arimol-kind slot))
+    (if (or (not (arimol-current-kind kind)) (= file "")) (arimol-alert "Nothing to save: pick a dataset first.")
+        (try
+          (begin
+            (data-save (str-concat "data." slot "." kind) file)
+            (arimol-status (str-concat "Saved " (arimol-name slot) " as " file)))
+          (catch (Exception e)
+            (arimol-alert (str-concat "Not saved: " (get-attr e "message")))))))
+  ; Close SLOT: the dataset goes (data-close), its row with it, and when it was current, the first
+  ; other of its kind is current in its place.
+  (defun arimol-close (slot)
+    (set i (arimol-row-of slot))
+    (if (< i 0) #f
+        (begin
+          (set kind (arimol-field i "kind"))
+          (set name (arimol-field i "name"))
+          (state-set (str-concat "app.slot." (arimol-field i "k") ".shown") "0")
+          (data-close slot)
+          (set n (arimol-count))
+          (for j (range i (- n 1))
+            (for f (list "slot" "k" "name" "kind" "shown")
+              (state-set (str-concat (arimol-row j) "." f) (arimol-field (+ j 1) f))))
+          (state-delete (arimol-row (- n 1)))
+          (state-set "app.sets.count" (str (- n 1)))
+          (if (= (state-get "app.selected") slot)
+              (state-set "app.selected" (if (< i (- n 1)) (arimol-field i "slot")
+                                            (if (> i 0) (arimol-field (- i 1) "slot") "")))
+              #f)
+          (if (= (state-get (str-concat "app.current." kind)) slot)
+              (begin (arimol-clear-current kind) (arimol-adopt-first kind))
+              #f)
+          (arimol-status (str-concat "Closed " name)))))
+
+  ; ---- results ----------------------------------------------------------------------------------
+  (defun arimol-outs () (list "su_out" "pt_out" "ss_out"))
+  ; Each output the tools put in their output datasets: (out item kind label from), from the kind
+  ; of input the tool took (the current one's name ends the label).
+  (defun arimol-outputs ()
+    (list (list "su_out" "surface" "geometry" "surface of" "molecule")
+          (list "su_out" "field" "volume" "field of" "molecule")
+          (list "pt_out" "pockets" "geometry" "pockets of" "geometry")
+          (list "ss_out" "helices" "geometry" "helices of" "geometry")
+          (list "ss_out" "sheets" "geometry" "sheets of" "geometry")
+          (list "ss_out" "skeleton" "geometry" "skeleton of" "geometry")))
+  ; OUT made again, empty (the last one, and what it held, gone), its rev the one taken.
+  (defun arimol-fresh-out (out)
+    (data-close out)
+    (data-new out)
+    (state-set (str-concat "app.seen." out) (state-get (str-concat "data." out ".rev"))))
+  ; V, a tool's result of KIND, as a new dataset named LABEL and the input's name. A new surface is
+  ; made the current geometry; a field is drawn only when asked for (and is the current volume
+  ; when there is none).
+  (defun arimol-add-result (kind label from v)
+    (set input (state-get (str-concat "app.current." from)))
+    (set name (if (= (or input "") "") label (str-concat label " " (arimol-name input))))
+    (set k (arimol-new-slot))
+    (set slot (str-concat "d" k))
+    (data-new slot)
+    (data-put slot kind v)
+    (arimol-add-row k name kind (if (= label "field of") "0" "1"))
+    (if (or (= label "surface of") (= (or (state-get (str-concat "app.current." kind)) "") ""))
+        (arimol-make-current slot)
+        #f)
+    (arimol-status (str-concat "New dataset: " (arimol-name slot)))
+    slot)
+  ; Each output dataset whose rev moved since it was taken: its outputs as new datasets, then it
+  ; is made again, empty, for the next run, and app.taken.<out> counts one more run taken in (a
+  ; resident runs in slices, so a test waits on that, not on the rows appearing one by one).
+  (defun arimol-take-results ()
+    (for out (arimol-outs)
+      (set rev (state-get (str-concat "data." out ".rev")))
+      (if (and (not (is-null rev)) (!= rev "") (!= rev (state-get (str-concat "app.seen." out))))
+          (begin
+            (for o (arimol-outputs)
+              (if (= (nth o 0) out)
+                  (begin
+                    (set v (state-data-get (str-concat "data." out "." (nth o 1))))
+                    (if (is-null v) #f (arimol-add-result (nth o 2) (nth o 3) (nth o 4) v)))
+                  #f))
+            (arimol-fresh-out out)
+            (set taken (str-concat "app.taken." out))
+            (state-set taken (str (+ 1 (int (or (state-get taken) "0"))))))
+          #f)))
+
+  ; ---- each frame -------------------------------------------------------------------------------
+  (defun arimol-tick ()
+    ; A dataset read since the last frame: its kind, and the first of a kind is current.
+    (for i (range (arimol-count))
+      (if (= (arimol-field i "kind") "")
+          (begin
+            (set slot (arimol-field i "slot"))
+            (set st (state-get (str-concat "data." slot ".status")))
+            (if (= st "ready")
+                (begin
+                  (set kind (arimol-kind-of slot))
+                  (state-set (str-concat (arimol-row i) ".kind") kind)
+                  (arimol-status (str-concat "Opened " (arimol-field i "name") ", a " kind))
+                  (if (and (arimol-current-kind kind)
+                           (= (or (state-get (str-concat "app.current." kind)) "") ""))
+                      (arimol-make-current slot)
+                      #f))
+                (if (= st "error")
+                    (begin
+                      (state-set (str-concat (arimol-row i) ".kind") "error")
+                      (arimol-alert (str-concat (arimol-field i "name") " could not be opened: "
+                                                (or (state-get (str-concat "data." slot ".error"))
+                                                    ""))))
+                    #f)))
+          #f))
+    (arimol-take-results)
+    ; The main view: each slot's node follows its row's Show, but the current molecule is drawn by
+    ; the Molecule window's node (app.view.molecule), and the current volume by the raycast.
+    (set curmol (or (state-get "app.current.molecule") ""))
+    (for i (range (arimol-count))
+      (set key (str-concat "app.slot." (arimol-field i "k") ".shown"))
+      (set want (if (= (arimol-field i "slot") curmol) "0" (arimol-field i "shown")))
+      (if (!= (state-get key) want) (state-set key want) #f))
+    (set show (if (= curmol "") "0" (arimol-field (arimol-row-of curmol) "shown")))
+    (if (!= (state-get "app.view.molecule") show) (state-set "app.view.molecule" show) #f)
+    (set cur (or (state-get "app.current.volume") ""))
+    (set show (if (= cur "") "0" (arimol-field (arimol-row-of cur) "shown")))
+    (if (!= (state-get "app.view.render") show) (state-set "app.view.render" show) #f)
+    (arimol-reframe)
+    (arimol-refresh-names)
+    (arimol-outputs-refresh))
+
+  ; A molecule made current is framed once its view is built: when the node is idle and its bounds
+  ; are new (the last molecule's stay until the new view is there).
+  (defun arimol-reframe ()
+    (if (= (state-get "app.reframe") "1")
+        (begin
+          (set n "graphics.root.children.molecule.")
+          (set bounds (or (state-get (str-concat n "info.bounds")) ""))
+          (if (and (= (state-get (str-concat n "busy")) "0") (!= bounds "")
+                   (!= bounds (state-get "app.framed")))
+              (begin
+                (state-set "viewers.main.camera.frame" bounds)
+                (state-set "app.framed" bounds)
+                (state-set "app.reframe" "0"))
+              #f))
+        #f))
+
+  ; The Outputs tree: the selected dataset's keys under app.outputs, a node each named
+  ; "key: value", again whenever the selection or the dataset's rev moves.
+  (defun arimol-outputs-refresh ()
+    (set slot (or (state-get "app.selected") ""))
+    (set at (str-concat slot "@" (or (state-get (str-concat "data." slot ".rev")) "")
+                        (or (state-get (str-concat "data." slot ".status")) "")))
+    (if (= at (state-get "app.outputs_of")) #f
+        (begin
+          (state-set "app.outputs_of" at)
+          (state-delete "app.outputs")
+          (if (= slot "") #f
+              (for c (state-children (str-concat "data." slot))
+                (set v (str-concat (or (state-get (str-concat "data." slot "." c)) "")))
+                (if (> (string.length v) 60) (set v (str-concat (string.substring v 0 57) "...")) #f)
+                (state-set (str-concat "app.outputs." c ".name") (str-concat c ": " v)))))))
+
+  ; ---- the Jobs window --------------------------------------------------------------------------
+  ; Stop the job in row I of app.jobs: a -start job by its pid, a node's work by its request key.
+  (defun arimol-stop (i)
+    (set keys (state-get (str-concat "app.jobs." i ".keys")))
+    (set req (state-get (str-concat "app.jobs." i ".request")))
+    (if (= (or req "") "")
+        (job.cancel (int (state-get (str-concat keys ".pid"))))
+        (state-set req "stop")))
+
+menubar:
+  - menu: File
+    items:
+      - menu_item: Open...
+        on: (state-set "app.ui.open" #t)
+      - menu_item: Save...
+        enabled_when: (!= (state-get "app.selected") "")
+        on: (arimol-ask-save (state-get "app.selected"))
+      - menu_item: Close
+        enabled_when: (!= (state-get "app.selected") "")
+        on: (arimol-close (state-get "app.selected"))
+      - separator
+      - menu_item: Quit
+        on: quit
+  - menu: View
+    items:
+      - menu_item: Data browser
+        bind: tree.data_browser.open
+      - menu_item: Molecule
+        bind: tree.molecule_view.open
+      - separator
+      - menu_item: Transfer function
+        bind: tree.transfer_function.open
+      - menu_item: Raycast settings
+        bind: tree.volren_controls.open
+      - menu_item: Viewer settings
+        bind: tree.viewer_settings.open
+      - menu_item: Camera
+        bind: tree.camera_controls.open
+      - menu_item: Lighting
+        bind: tree.stage_lighting.open
+      - separator
+      - menu: Dev tools
+        items:
+          - menu_item: Jobs
+            bind: tree.jobs.open
+          - menu_item: Processes
+            bind: tree.processes.open
+          - menu_item: Python console
+            bind: tree.py_console.open
+            visible_when: (has? "python-console")
+          # libcvc's DT1 (the apps roadmap's §7.3): the state tree and the Exec console.
+          - menu_item: State inspector
+            bind: tree.state_inspector.open
+          - menu_item: Exec console
+            bind: tree.exec_console.open
+  - menu: Surfaces
+    items:
+      - menu_item: Molecular surface
+        bind: tree.mol_surface.open
+      # V4 (transfix/libcvc#1816): volume/hls_surface.ari with its atoms input, once it is in a
+      # libcvc release. Shown, disabled, until then.
+      - menu_item: HLS surface (needs libcvc's HLS port)
+        enabled_when: "#f"
+        on: (arimol-status "The HLS surface comes with libcvc's HLS port (V4).")
+  - menu: Tools
+    items:
+      - menu_item: Pockets and tunnels
+        bind: tree.pocket_tunnel.open
+      - menu_item: Secondary structures
+        bind: tree.secondary_structures.open
+      - separator
+      - menu_item: Histogram and transfer function
+        bind: tree.transfer_function.open
+
+# Help is the shell's (ARIADNE_SHELL.md 4.7, SH19): mounted, About joins its Help menu under the
+# app's name; alone, it is the app's own Help menu, after the others.
+contributes:
+  menus:
+    Help:
+      - menu_item: About arimol
+        bind: tree.about.open
+
+windows:
+  # ---- dialogs -------------------------------------------------------------------------------------
+  - file_dialog: Open a dataset
+    accept: [.pdb, .ent, .pdb1, .pqr, .xyzr, .rawiv, .rawv, .mrc, .map, .vtk, .off, .ply, .raw,
+             .rawn, .obj, .stl]
+    show: app.ui.open
+    bind: app.ui.file
+    on: (arimol-open (state-get "app.ui.file"))
+  - message_box: (state-get "app.ui.alert_text")
+    kind: error
+    show: app.ui.alert
+  - message_box: (string.join (list "Rename " (state-get "app.ui.subject") " to:") "")
+    title: Rename
+    kind: question
+    buttons: [Rename, Cancel]
+    input: app.ui.new_name
+    show: app.ui.rename
+    bind: app.ui.answer
+    on: |
+      (if (= (state-get "app.ui.answer") "Rename")
+          (arimol-rename (state-get "app.selected") (state-get "app.ui.new_name")) #f)
+  - message_box: (string.join (list "Save " (state-get "app.ui.subject") " as (a name alone is saved beside the app; a browser downloads it):") "")
+    title: Save
+    kind: question
+    buttons: [Save, Cancel]
+    input: app.ui.save_name
+    show: app.ui.save
+    bind: app.ui.answer
+    on: |
+      (if (= (state-get "app.ui.answer") "Save")
+          (arimol-save (state-get "app.selected") (state-get "app.ui.save_name")) #f)
+
+  # ---- the data browser --------------------------------------------------------------------------
+  - window: Data
+    id: data_browser
+    pos: [8, 30]
+    size: [420, 470]
+    children:
+      - type: table
+        id: data_sets
+        rows: app.sets.count
+        select: single
+        selection: app.selected
+        row_key: app.sets.{i}.slot
+        on_activate: (arimol-make-current (get-attr event "key"))
+        borders: { show: inner }
+        columns:
+          - { label: show, width: 40 }
+          - { label: name, width: 150 }
+          - { label: kind, width: 70 }
+          - { label: status, width: 70 }
+          - { label: "", width: 50 }
+        cells:
+          - checkbox: ""
+            bind: app.sets.{i}.shown
+            tooltip: "draw it in the main view (a volume: when it is the current one)"
+          - text: ""
+            bind: app.sets.{i}.name
+          - text: ""
+            bind: app.sets.{i}.kind
+          - text: ""
+            bind: (or (state-get (string.join (list "data." (state-get "app.sets.{i}.slot") ".status") "")) "")
+          - text: ""
+            bind: (if (= (state-get (string.join (list "app.current." (state-get "app.sets.{i}.kind")) "")) (state-get "app.sets.{i}.slot")) "current" "")
+        context_menu:
+          - menu_item: Make current
+            on: (arimol-make-current (get-attr event "key"))
+          - menu_item: Rename...
+            on: (arimol-ask-rename (get-attr event "key"))
+          - menu_item: Save...
+            on: (arimol-ask-save (get-attr event "key"))
+          - menu_item: Close
+            on: (arimol-close (get-attr event "key"))
+      - type: group
+        layout: { kind: horizontal }
+        children:
+          - button: Open...
+            on: (state-set "app.ui.open" #t)
+          - button: Make current
+            on: (arimol-make-current (state-get "app.selected"))
+            enabled_when: (!= (state-get "app.selected") "")
+          - button: Rename...
+            on: (arimol-ask-rename (state-get "app.selected"))
+            enabled_when: (!= (state-get "app.selected") "")
+          - button: Save...
+            on: (arimol-ask-save (state-get "app.selected"))
+            enabled_when: (!= (state-get "app.selected") "")
+          - button: Close
+            on: (arimol-close (state-get "app.selected"))
+            enabled_when: (!= (state-get "app.selected") "")
+      - separator
+      # The current dataset of each kind, as transfix/libcvc#1443's Source combo picks
+      # volume_grid's volume.
+      - combo: Current molecule
+        bind: app.pick.molecule
+        options: (string.split (state-get "app.names.molecule") "\n")
+        visible_when: (!= (or (state-get "app.names.molecule") "") "")
+        on: (arimol-pick "molecule")
+        tooltip: "the molecule the Molecule window styles and the Molecular surface window takes"
+      - combo: Current volume
+        bind: app.pick.volume
+        options: (string.split (state-get "app.names.volume") "\n")
+        visible_when: (!= (or (state-get "app.names.volume") "") "")
+        on: (arimol-pick "volume")
+        tooltip: "the volume the main view raycasts, with the transfer function and raycast settings"
+      - combo: Current geometry
+        bind: app.pick.geometry
+        options: (string.split (state-get "app.names.geometry") "\n")
+        visible_when: (!= (or (state-get "app.names.geometry") "") "")
+        on: (arimol-pick "geometry")
+        tooltip: "the surface the tools take: pockets and tunnels, secondary structures"
+      - separator
+      # What the selected dataset holds, as the store has it: its outputs, status, rev, uri, ...
+      # (arimol-outputs-refresh keeps app.outputs at the selected one's).
+      - text: Outputs
+      - type: tree
+        id: data_outputs
+        bind: app.outputs
+        field: name
+        depth: 1
+        rows: 6
+        select: none
+        empty: Select a dataset
+      - text: ""
+        bind: app.status
+
+  # ---- molecules ----------------------------------------------------------------------------------
+  # The current molecule's style: the `molecule` node, which views data.molecule.
+  - include: molecule_view
+    args: { node: molecule, title: Molecule, id: molecule_view, pick: app.atom }
+    pos: [440, 30]
+    closable: true
+  # Its surface: the field (SES or a blur), then its isosurface, area and volume.
+  - include: surface
+    args: { source: molecule, item: molecule, result: su_out, job: mol_surface, title: Molecular surface, id: mol_surface }
+    pos: [440, 60]
+    closable: true
+  # V4's HLS surface joins here once it is in a libcvc release (transfix/libcvc#1816):
+  #   - include: hls_surface
+  #     args: { source: molecule, item: molecule, result: hl_out, job: hls_surface, title: HLS surface, id: hls_surface }
+
+  # ---- surfaces -----------------------------------------------------------------------------------
+  - include: pocket_tunnel
+    args: { source: geometry, item: geometry, result: pt_out, job: pocket_tunnel, title: Pockets and tunnels, id: pocket_tunnel }
+    pos: [440, 60]
+    closable: true
+  - include: secondary_structures
+    args: { source: geometry, item: geometry, result: ss_out, job: secondary_structures, title: Secondary structures, id: secondary_structures }
+    pos: [440, 60]
+    closable: true
+
+  # ---- volumes ------------------------------------------------------------------------------------
+  - include: transfer_function
+    args: { node: render, title: Transfer function, id: transfer_function }
+    pos: [440, 420]
+    closable: true
+  - include: volren_controls
+    args: { node: render, title: Raycast settings, id: volren_controls }
+    pos: [440, 420]
+    closable: true
+
+  # ---- the view ---------------------------------------------------------------------------------------
+  - include: viewer_settings
+    args: { viewer: main, title: Viewer settings, id: viewer_settings }
+    pos: [440, 60]
+    closable: true
+  - include: camera_controls
+    args: { viewer: main, title: Camera, id: camera_controls }
+    pos: [440, 60]
+    closable: true
+  - include: stage_lighting
+    pos: [440, 60]
+    closable: true
+
+  # ---- dev tools --------------------------------------------------------------------------------------
+  # Every tool's job, a row each: its progress, its status, and Stop. A -start job's keys are under
+  # its prefix (job_keys: busy, stoppable, status, progress, phase, pid).
+  - window: Jobs
+    id: jobs
+    pos: [440, 520]
+    size: [560, 200]
+    closable: true
+    children:
+      - type: table
+        id: jobs_table
+        rows: app.jobs.count
+        select: none
+        borders: { show: inner }
+        columns:
+          - { label: tool, width: 150 }
+          - { label: progress, width: 160 }
+          - { label: status, width: 170 }
+          - { label: "", width: 50 }
+        cells:
+          - text: ""
+            bind: app.jobs.{i}.name
+          - progress: ""
+            bind: (or (state-get (string.join (list (state-get "app.jobs.{i}.keys") ".progress") "")) 0)
+            hi: 100
+            overlay: (or (state-get (string.join (list (state-get "app.jobs.{i}.keys") ".phase") "")) "")
+          - text: ""
+            bind: (or (state-get (string.join (list (state-get "app.jobs.{i}.keys") ".status") "")) "")
+          - button: Stop
+            on: (arimol-stop {i})
+            enabled_when: (= (state-get (string.join (list (state-get "app.jobs.{i}.keys") ".stoppable") "")) "1")
+  - include: processes
+    args: { id: processes, title: Processes, rows: processes }
+    pos: [440, 520]
+    closable: true
+  - include: py_console
+    args: { id: py_console, title: Python }
+    pos: [440, 520]
+    size: [520, 360]
+    closable: true
+  - include: state_inspector
+    args: { id: state_inspector, title: State }
+    pos: [440, 40]
+    size: [460, 600]
+  - include: exec_console
+    args: { id: exec_console, title: Exec }
+    pos: [520, 80]
+    size: [640, 560]
+
+  # ---- help -------------------------------------------------------------------------------------------
+  - window: About arimol
+    id: about
+    modal: true
+    closable: true
+    size: [420, 200]
+    children:
+      - text: "arimol, TexMol as an Ariadne application"
+      - text: "A document over libcvc's component library: molecules, their surfaces, volumes, and TexMol's tools on them."
+      - text: "The Computational Visualization Center, The University of Texas at Austin. LGPL-2.1."
+      - text: "libcvc: docs/roadmap/VOLROVER-TEXMOL-APPS-ROADMAP.md, §6"
+      - button: Close
+        on: (state-set "tree.about.open" 0)
+
+scene:
+  background: { top: [0.10, 0.12, 0.16], bottom: [0.02, 0.02, 0.03] }
+  nodes:
+    # The current molecule (data.molecule, which the data browser points at the current one), in
+    # the Molecule window's style.
+    - node: molecule
+      type: molecule
+      source: { data: molecule }
+      style: cartoon
+      color_by: structure
+      visible: app.view.molecule
+      tags: [molecules]
+    # Each other molecule, a node per slot, drawn while its row is shown. A slot that holds no
+    # molecule (a volume, a surface) draws nothing here.
+    - node: mol_{i}
+      type: molecule
+      repeat: app.next
+      source: { data: "d{i}", item: molecule }
+      style: ball_and_stick
+      color_by: element
+      visible: app.slot.{i}.shown
+      tags: [molecules]
+    # Each geometry dataset, a node per slot, drawn while its row is shown.
+    - node: set_{i}
+      repeat: app.next
+      source: { data: "d{i}", item: geometry }
+      visible: app.slot.{i}.shown
+      tags: [datasets]
+    # The current volume, raycast (data.volume).
+    - node: render
+      type: volren
+      source: { data: volume }
+      volren:
+        transfer_function: { preset: default }
+        ambient: 0.35
+        lights:
+          - { color: [1.0, 1.0, 1.0], direction: [-0.4, -0.3, -0.85] }
+      visible: app.view.render
+      tags: [render]
+  lights:
+    - rig: three_point
+      key: { intensity: 1.4, azimuth: -38, elevation: 52 }

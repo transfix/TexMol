@@ -1,0 +1,72 @@
+name: arimol
+
+# arimol's tests (tests/arimol/run.sh), on pull requests and pushes that touch it: the launcher and
+# the recipe's install, the arimol Python package, `ariglx check`, the main window as text, an
+# extension and a program in arimol's context, and the main window against its golden image under
+# Xvfb with Mesa.
+#
+# They run ariglx from cvcpkg.org (ci/arimol/install-hosts.sh), as a person installs it, never a
+# libcvc build: arimol is documents over libcvc's component library, and a libcvc feature it needs
+# ships in a libcvc release first. While the newest ariglx's libcvc is older than
+# share/arimol/main.ari's meta.min_libcvc, that host can't load arimol: the install step warns, and
+# run.sh runs only the launcher, recipe and package tests and marks the host tests skipped. After
+# the release, re-running the job (or workflow_dispatch, from master) installs the new ariglx.
+#
+# TexMol's Qt application's build is ci.yml's; this workflow is arimol's alone.
+
+on:
+  pull_request:
+    paths:
+      - 'share/arimol/**'
+      - 'bin/arimol'
+      - 'bin/arimol.cmd'
+      - 'recipes/arimol/**'
+      - 'tests/arimol/**'
+      - 'ci/arimol/**'
+      - '.github/workflows/arimol.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'share/arimol/**'
+      - 'bin/arimol'
+      - 'bin/arimol.cmd'
+      - 'recipes/arimol/**'
+      - 'tests/arimol/**'
+      - 'ci/arimol/**'
+      - '.github/workflows/arimol.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: arimol-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: cvcpkg
+        run: |
+          python -m pip install --quiet 'cvcpkg @ git+https://github.com/cy-pca/cvcpkg@master'
+          echo "cvcpkg: $(command -v cvcpkg) $(cvcpkg --version)"
+      - name: Install ariglx, Xvfb and Mesa (cvcpkg)
+        run: bash ci/arimol/install-hosts.sh ~/arimol-ci
+      - name: tests/arimol/run.sh
+        env:
+          ARIMOL_TEST_OUT: ${{ runner.temp }}/out
+          SDL_AUDIO_DRIVER: dummy
+        run: ARIGL=~/arimol-ci/deps/bin/ariglx bash tests/arimol/run.sh
+      - name: Snapshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arimol-test-out
+          path: ${{ runner.temp }}/out
+          if-no-files-found: ignore

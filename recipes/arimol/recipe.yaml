@@ -1,0 +1,55 @@
+schema_version: 1
+recipe:
+  name: arimol
+  upstream_version: "0.1.0"
+  cvc_revision: 1
+  maintainer: "cvcpkg group"
+  maintainer_email: "info@cvcpkg.org"
+  maintainer_url: "https://cvcpkg.org"
+  homepage: https://github.com/transfix/TexMol
+  license: LGPL-2.1-only
+  tags: [scientific, molecular, visualization, application, ariadne]
+  description: >-
+    arimol, TexMol as an Ariadne application: open molecules (.pdb, .pqr, .xyzr), volumes and
+    surfaces, browse them as datasets, draw molecules in their styles (ball and stick, space
+    filling, sticks, cartoon), and run TexMol's tools on them (molecular surfaces with their area
+    and volume, pockets and tunnels, secondary structures), each a window from libcvc's component
+    library. Documents only, run in ariglx (arigl with an embedded Python), so Python extensions
+    and Python programs work in its context. `arimol` starts it; `arimol --no-python` runs it in
+    the stock arigl.
+
+# Documents, a small Python package and two launcher scripts, nothing compiled:
+# share/arimol/main.ari and its icons, share/arimol/python/arimol (the extensions' and programs'
+# package), and bin/arimol (bin/arimol.cmd on Windows), which runs ariglx in the same prefix. The
+# tool windows are libcvc's components, which ariglx's libcvc installs (cvc://components/...).
+source:
+  # This repository: recipes/arimol/../.. is its root.
+  type: vendored
+  path: ../..
+
+patches: []
+
+depends:
+  build: []
+  runtime:
+    # The main document's meta.min_libcvc: cvc://components/mol/surface.ari, and data-new,
+    # data-close, the mesh encoder and python: optional: (transfix/libcvc#1755). ariglx brings
+    # python312, numpy and pycvc into the prefix.
+    - name: ariglx
+      version: ">=4.0.16"
+  host_tools: []
+
+build:
+  build_type_independent: true
+  matrix:
+    - platform: any
+      script: build.sh
+
+package:
+  files:
+    - bin/arimol
+    - bin/arimol.cmd
+    - share/arimol/main.ari
+    - share/arimol/icons/
+    - share/arimol/python/
+    - share/doc/arimol/
