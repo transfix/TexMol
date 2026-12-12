@@ -123,6 +123,10 @@ config = {
     # arimol's page runs arimol: a link can't swap in another document.
     "src_param": False,
     "args": args,
+    # File > Search the PDB reaches the RCSB's services (each sends Access-Control-Allow-Origin:
+    # *), as bin/arimol allows them natively. A page's flags come from its config only.
+    "flags": ["--net-allow", "https://search.rcsb.org", "--net-allow", "https://data.rcsb.org",
+              "--net-allow", "https://files.rcsb.org"],
     "preload": preload,
     "fullscreen_button": True,
 }
@@ -155,6 +159,9 @@ for f in config["preload"] + config["args"]:
         problems.append("config names " + f + ", which is not there")
 if not any(p.startswith("python/arimol/") for p in config["preload"]):
     problems.append("the arimol package is not preloaded")
+for origin in ["https://search.rcsb.org", "https://data.rcsb.org", "https://files.rcsb.org"]:
+    if origin not in config.get("flags", []):
+        problems.append("the page does not allow " + origin + " (File > Search the PDB)")
 if problems:
     sys.exit("arimol page: " + "; ".join(problems))
 print("arimol page: %d preloaded files, datasets %s" % (len(config["preload"]), config["args"]))

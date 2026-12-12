@@ -102,17 +102,25 @@ launch() { # launch NAME [ENV=VALUE...] -- [arimol args...]: bin/arimol's output
   echo "exit $?" >>"$out/$name.txt"
 }
 
+# The host may reach the RCSB's PDB services (File > Search the PDB), unless --offline.
+rcsb="'--net-allow' 'https://search.rcsb.org' '--net-allow' 'https://data.rcsb.org'"
+rcsb="$rcsb '--net-allow' 'https://files.rcsb.org'"
 launch launcher-default ARIMOL_ARIGL="$fake/ariglx" -- --dry-run
-check "launcher: ariglx run on share/arimol/main.ari" "$out/launcher-default.txt" \
+check "launcher: ariglx run on share/arimol/main.ari, the PDB's origins allowed" \
+  "$out/launcher-default.txt" "$fake/ariglx 'run' $rcsb '$main'" "exit 0"
+launch launcher-offline ARIMOL_ARIGL="$fake/ariglx" -- --dry-run --offline
+check "launcher: --offline allows no origin" "$out/launcher-offline.txt" \
   "$fake/ariglx 'run' '$main'" "exit 0"
+check_not "launcher: --offline, no --net-allow" "$out/launcher-offline.txt" "--net-allow"
 launch launcher-path PATH="$fake:/usr/bin:/bin" -- --dry-run
-check "launcher: ariglx from PATH" "$out/launcher-path.txt" "$fake/ariglx 'run' '$main'" "exit 0"
+check "launcher: ariglx from PATH" "$out/launcher-path.txt" "$fake/ariglx 'run' $rcsb '$main'" \
+  "exit 0"
 launch launcher-no-python PATH="$fake:/usr/bin:/bin" -- --dry-run --no-python
 check "launcher: --no-python runs the stock arigl" "$out/launcher-no-python.txt" \
-  "$fake/arigl 'run' '$main'" "exit 0"
+  "$fake/arigl 'run' $rcsb '$main'" "exit 0"
 launch launcher-terminal ARIMOL_ARIGL="$fake/ariglx" -- --dry-run --terminal --fps 30
 check "launcher: --terminal, host flags before the document" "$out/launcher-terminal.txt" \
-  "$fake/ariglx 'run' '--terminal' '--fps' '30' '$main'" "exit 0"
+  "$fake/ariglx 'run' '--terminal' $rcsb '--fps' '30' '$main'" "exit 0"
 launch launcher-datasets ARIMOL_ARIGL="$fake/ariglx" -- --dry-run -- vol.rawiv \
   https://example.org/a.rawiv missing.rawiv
 check "launcher: datasets after --, an existing relative path made absolute" \
@@ -121,7 +129,8 @@ check "launcher: datasets after --, an existing relative path made absolute" \
 launch launcher-app ARIMOL_ARIGL="$fake/ariglx" -- --dry-run --app prog.py -- --x 1
 check "launcher: --app runs the program with arimol's package on sys.path" \
   "$out/launcher-app.txt" \
-  "$fake/ariglx 'run' '--python-path' '$share/python' '$work/data/prog.py' '--x' '1'" "exit 0"
+  "$fake/ariglx 'run' $rcsb '--python-path' '$share/python' '$work/data/prog.py' '--x' '1'" \
+  "exit 0"
 launch launcher-app-no-python PATH="$fake:/usr/bin:/bin" -- --dry-run --no-python --app prog.py
 check "launcher: --app with --no-python is refused" "$out/launcher-app-no-python.txt" \
   "needs ariglx" "exit 2"
@@ -132,7 +141,8 @@ launch launcher-none PATH=/usr/bin:/bin -- --dry-run
 check "launcher: no ariglx says how to get one" "$out/launcher-none.txt" \
   "ariglx is not installed" "cvcpkg install ariglx" "--no-python" "exit 2"
 launch launcher-help -- --help
-check "launcher: --help" "$out/launcher-help.txt" "usage: arimol" "--no-python" "--app" "exit 0"
+check "launcher: --help" "$out/launcher-help.txt" "usage: arimol" "--no-python" "--app" \
+  "--offline" "exit 0"
 
 # The recipe's build.sh into a prefix, and the installed launcher finding its documents there.
 prefix=$work/prefix
@@ -151,7 +161,7 @@ if CVC_SOURCE_DIR=$root CVC_INSTALL_DIR=$prefix bash "$root/recipes/arimol/build
   fi
   ARIMOL_ARIGL="$fake/ariglx" sh "$prefix/bin/arimol" --dry-run >"$out/launcher-installed.txt" 2>&1
   check "launcher, installed: the prefix's documents" "$out/launcher-installed.txt" \
-    "'run' '$prefix/share/arimol/main.ari'"
+    "'run' $rcsb '$prefix/share/arimol/main.ari'"
 else
   fail "recipe: build.sh failed" "$out/recipe-build.txt"
 fi
@@ -175,14 +185,20 @@ if [ -n "$skip_host" ]; then
 fi
 
 host=$(basename "$ARIGL")
+# As bin/arimol runs it: the host may reach the RCSB's PDB services (File > Search the PDB). The
+# search window calls http-get, so a host without the network warns at load. Nothing here sends a
+# request.
+net=(--net-allow https://search.rcsb.org --net-allow https://data.rcsb.org
+  --net-allow https://files.rcsb.org)
 # --- 3. check ------------------------------------------------------------------------------------
-"$ARIGL" check "$main" >"$out/check.txt" 2>&1
+"$ARIGL" check "${net[@]}" "$main" >"$out/check.txt" 2>&1
 echo "exit $?" >>"$out/check.txt"
 check "$host check: it loads" "$out/check.txt" "exit 0"
 check_not "$host check: with no warning" "$out/check.txt" "warning"
 
 # --- 4. snapshot --terminal ---------------------------------------------------------------------
-"$ARIGL" snapshot --terminal --frames 60 --width 120 --height 40 "$main" >"$out/terminal.txt" 2>&1
+"$ARIGL" snapshot --terminal --frames 60 --width 120 --height 40 "${net[@]}" "$main" \
+  >"$out/terminal.txt" 2>&1
 echo "exit $?" >>"$out/terminal.txt"
 check "$host snapshot --terminal: the menu bar" "$out/terminal.txt" \
   File View Surfaces Tools Help "exit 0"
@@ -193,7 +209,7 @@ check_not "$host snapshot --terminal: no warning" "$out/terminal.txt" "warning"
 # The datasets on the command line open at start, each in a slot of its own, and each is made the
 # current one of its kind.
 fixtures=$here/data
-"$ARIGL" snapshot --terminal --frames 120 --width 140 --height 45 "$main" \
+"$ARIGL" snapshot --terminal --frames 120 --width 140 --height 45 "${net[@]}" "$main" \
   "$fixtures/1grl.pdb" "$fixtures/tiny.rawiv" "$fixtures/tet.off" >"$out/terminal-datasets.txt" 2>&1
 echo "exit $?" >>"$out/terminal-datasets.txt"
 check "$host snapshot --terminal: datasets named on the command line open" \
@@ -216,7 +232,7 @@ if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ "${ARIMOL_TEST_GL:-}" = 1 ]; t
     { cat "$main"; printf '\n'; cat "$t"; } >"$doc"
     docs+=("$doc")
   done
-  "$ARIGL" test --timeout 600 "${docs[@]}" >"$out/test.txt" 2>&1
+  "$ARIGL" test --timeout 600 "${net[@]}" "${docs[@]}" >"$out/test.txt" 2>&1
   echo "exit $?" >>"$out/test.txt"
   for doc in "${docs[@]}"; do
     name=$(basename "$doc")
@@ -234,12 +250,12 @@ fi
 # A scripting host runs `HOST python -c ...` as a plain python3; a stock one has no python command.
 if "$ARIGL" python -c 'import sys' >/dev/null 2>&1; then
   ARIMOL_EXTENSIONS=ext_probe "$ARIGL" snapshot --terminal --frames 60 --width 120 --height 40 \
-    --python-path "$here" "$main" >"$out/extension.txt" 2>&1
+    --python-path "$here" "${net[@]}" "$main" >"$out/extension.txt" 2>&1
   echo "exit $?" >>"$out/extension.txt"
   check "$host: an extension loads and runs in arimol's context" "$out/extension.txt" \
     "ext_probe: 1 frame, 0 datasets" "exit 0"
   "$ARIGL" snapshot --terminal --frames 60 --width 120 --height 40 \
-    --python-path "$share/python" "$here/app_probe.py" >"$out/app.txt" 2>&1
+    --python-path "$share/python" "${net[@]}" "$here/app_probe.py" >"$out/app.txt" 2>&1
   echo "exit $?" >>"$out/app.txt"
   check "$host: a program runs in arimol's context (--app)" "$out/app.txt" \
     "app_probe: twice 21 = 42" File View Tools "exit 0"
@@ -249,7 +265,8 @@ fi
 
 # --- 7. snapshot --png against the golden -------------------------------------------------------
 if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ "${ARIMOL_TEST_PNG:-}" = 1 ]; then
-  "$ARIGL" snapshot --frames 60 --width 960 --height 720 --png "$out/arimol.png" "$main" \
+  "$ARIGL" snapshot --frames 60 --width 960 --height 720 --png "$out/arimol.png" "${net[@]}" \
+    "$main" \
     >"$out/png.txt" 2>&1
   echo "exit $?" >>"$out/png.txt"
   if [ -s "$out/arimol.png" ] && grep -q "exit 0" "$out/png.txt"; then

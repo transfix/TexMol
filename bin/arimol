@@ -1,14 +1,18 @@
 #!/bin/sh
 # arimol: run arimol, TexMol as an Ariadne application, in an Ariadne host.
 #
-#   arimol [--no-python] [--terminal] [--dry-run] [host flags...] [-- FILE-or-URI...]
-#   arimol --app PROG.py [--terminal] [--dry-run] [host flags...] [-- program args...]
+#   arimol [--no-python] [--terminal] [--offline] [--dry-run] [host flags...] [-- FILE-or-URI...]
+#   arimol --app PROG.py [--terminal] [--offline] [--dry-run] [host flags...] [-- program args...]
 #
 # It runs `ariglx run` on share/arimol/main.ari: ImGui over the VTK scene, in a window, with an
 # embedded Python, so the Python console (View > Dev tools), Python extensions ($ARIMOL_EXTENSIONS,
 # share/arimol/python/arimol/__init__.py) and Python programs work in arimol's context.
 # --no-python runs the stock arigl instead: the same app without them. --terminal draws it in the
 # terminal, the scene behind the widgets (`run --terminal`).
+#
+# The host may reach the RCSB's three services, for File > Search the PDB (libcvc's mol/rcsb.ari):
+# --net-allow https://search.rcsb.org, https://data.rcsb.org and https://files.rcsb.org, and
+# nothing else. --offline leaves the network off: the search window says so.
 #
 # --app PROG.py runs a Python program in arimol's context: `ariglx run PROG.py`, with
 # share/arimol/python on sys.path, so the program imports arimol and calls arimol.start() for the
@@ -29,12 +33,13 @@ me=arimol
 
 usage() {
   cat <<EOF
-usage: $me [--no-python] [--terminal] [--dry-run] [host flags...] [-- FILE-or-URI...]
-       $me --app PROG.py [--terminal] [--dry-run] [host flags...] [-- program args...]
+usage: $me [--no-python] [--terminal] [--offline] [--dry-run] [host flags...] [-- FILE-or-URI...]
+       $me --app PROG.py [--terminal] [--offline] [--dry-run] [host flags...] [-- program args...]
 
   --no-python    run in the stock arigl: no Python console, extensions or programs
   --app PROG.py  run a Python program in arimol's context (ariglx run PROG.py)
   --terminal     draw in the terminal (run --terminal)
+  --offline      no network (else the host may reach the RCSB's PDB services)
   --dry-run      print the host command instead of running it
   -h, --help     this help
 
@@ -66,6 +71,7 @@ share=$prefix/share/arimol
 no_python=
 app=
 terminal=
+offline=
 dry_run=
 host_args=
 doc_args=
@@ -100,6 +106,7 @@ while [ $# -gt 0 ]; do
       ;;
     --app=*) app=${1#--app=}; shift ;;
     --terminal) terminal=1; shift ;;
+    --offline) offline=1; shift ;;
     --dry-run) dry_run=1; shift ;;
     -h | --help) usage; exit 0 ;;
     --)
@@ -142,6 +149,12 @@ fi
 
 set -- run
 [ -n "$terminal" ] && set -- "$@" --terminal
+# File > Search the PDB: the RCSB's search, entry and file services.
+if [ -z "$offline" ]; then
+  for origin in https://search.rcsb.org https://data.rcsb.org https://files.rcsb.org; do
+    set -- "$@" --net-allow "$origin"
+  done
+fi
 [ -n "$app" ] && set -- "$@" --python-path "$share/python"
 eval "set -- \"\$@\" $host_args"
 if [ -n "$app" ]; then set -- "$@" "$app"; else set -- "$@" "$share/main.ari"; fi

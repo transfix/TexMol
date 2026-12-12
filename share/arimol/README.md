@@ -17,8 +17,8 @@ it.
 
 > **Status: AM1, arimol v1.** It needs libcvc 4.0.17 or newer (`meta.min_libcvc`): the
 > molecular surface window (`cvc://components/mol/surface.ari`, transfix/libcvc#1828, which missed
-> v4.0.16), and `data-new`, `data-close`, the mesh encoder and optional `python:` blocks
-> (transfix/libcvc#1755). Until 4.0.17 is on cvcpkg.org, arimol runs on an arigl built from
+> v4.0.16), the PDB search window (`cvc://components/mol/rcsb.ari`, transfix/libcvc#1840), and
+> `data-new`, `data-close`, the mesh encoder and optional `python:` blocks (transfix/libcvc#1755). Until 4.0.17 is on cvcpkg.org, arimol runs on an arigl built from
 > libcvc master.
 
 ## Running it
@@ -29,9 +29,14 @@ bin/arimol                           # a window: ariglx run share/arimol/main.ar
 bin/arimol -- 1grl.pdb map.rawiv     # with datasets open (files, or https:// with --net-allow)
 bin/arimol --no-python               # the stock arigl: no Python console, extensions or programs
 bin/arimol --terminal                # drawn in the terminal
+bin/arimol --offline                 # no network: File > Search the PDB says it is off
 bin/arimol --app myapp.py            # a Python program in arimol's context
 ARIMOL_ARIGL=~/libcvc/build/bin/ariglx bin/arimol    # a libcvc build
 ```
+
+By default the launcher lets the host reach the RCSB's three services (`--net-allow
+https://search.rcsb.org`, `https://data.rcsb.org`, `https://files.rcsb.org`), for File > Search the
+PDB, and no other origin. `--offline` allows none.
 
 Once the `arimol` recipe (`recipes/arimol`) is published, `cvcpkg install arimol` installs the
 documents, the package and the launcher beside ariglx. On Windows the launcher is
@@ -45,6 +50,11 @@ from cvcpkg.org, arimol's documents, icons and package, and libcvc's 1GRL copied
 origin and checked against its SHA-256). A pull request builds and checks it; master, a daily run
 and `workflow_dispatch` deploy it, once ariglx-web's libcvc is 4.0.17 or newer (`meta.min_libcvc`).
 Until then the deploy is skipped with a warning.
+
+The page reads the user's own files: File > Open's dialog has a **From this computer...** button,
+which opens the browser's file picker and brings the file into the page's private storage, where it
+opens like any other. File > Save downloads the file. File > Search the PDB works there too: the
+RCSB's services allow any origin, and the page's config (`flags`) allows the three of them.
 
 ## Python: extensions and programs
 
@@ -98,6 +108,13 @@ key, shown), `arimol.open_dataset(uri)`, `arimol.status(text)`, `arimol.loaded` 
   `.pqr`, `.xyzr`), a volume (`.rawiv`, `.mrc`, ...) or a surface (`.off`, `.ply`, ...). The data
   browser lists them (a `table`: show, name, kind, status, current) with Make current, Rename, Save
   and Close, the selected one's outputs in a `tree`. Close frees the dataset (`data-close`).
+- **The Protein Data Bank.** File > Search the PDB (and the data browser's button) opens libcvc's
+  `mol/rcsb` window: type a PDB ID (`1GRL`) or words (`chaperonin`). An ID is looked up; words
+  search the RCSB's archive, kept to entries with a PDB-format file, 25 to a page with each entry's
+  title, method, resolution, atom count and year. Open (or a double-click) opens the entry's `.pdb`
+  into a new dataset named by its ID. Entries with mmCIF coordinates only (the largest ones) are
+  refused, saying so: libcvc does not read mmCIF yet. Entries and files are the RCSB PDB's
+  (rcsb.org), under CC0 1.0.
 - **The current molecule, volume and geometry.** Each tool takes the current dataset of its kind.
   `data.molecule` is a dataset of the app's own whose molecule is the chosen one's (`data-put` of
   that very molecule, no copy), and `data.volume` and `data.geometry` likewise. The main view draws
@@ -129,7 +146,9 @@ with `ci/arimol/install-hosts.sh`):
 - `ariglx check`: it loads with no warning;
 - `ariglx snapshot --terminal`: the menu bar and the data browser as text, empty and with a
   molecule, a volume and a surface open;
-- `ariglx test`: the datasets (`tests/arimol/datasets_test.ari`) and each tool on 1GRL
+- `ariglx test`: the datasets (`tests/arimol/datasets_test.ari`), an entry the PDB window opened
+  (`tests/arimol/pdb_test.ari`, with the fixture's path for its URL: nothing reaches rcsb.org; the
+  window itself is tested in libcvc against a stand-in for the RCSB) and each tool on 1GRL
   (`tests/arimol/tools_test.ari`) through the app. Each is a `tests:` block that `run.sh`
   appends to a copy of `main.ari`, with the fixtures (`tests/arimol/data`) beside it;
 - Python in the host: an extension (`tests/arimol/ext_probe.py`, through `ARIMOL_EXTENSIONS`) and

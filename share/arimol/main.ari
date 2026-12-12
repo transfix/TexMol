@@ -15,13 +15,18 @@
 # Its arguments are datasets to open at start, each a file (relative paths are this directory's;
 # bin/arimol makes them absolute) or a URI (https:// with the host's --net-allow, cvcpkg://).
 #
-# The data. The app's datasets are on the state tree under its prefix, data.d0, data.d1, ...: a
-# slot each, never reused. File > Open reads the file the user picks into a new slot (file_dialog,
+# The data. The app's datasets are on the state tree under its prefix, data.d0, data.d1, ...: a slot
+# each, never reused. File > Open reads the file the user picks into a new slot (file_dialog,
 # data-open): a molecule (.pdb, .ent, .pqr, .xyzr, decoded as a molecule), a volume (.rawiv, .mrc,
-# ...) or a surface (.off, .ply, ...). A tool's result goes in a new slot too (data-new, then
-# data-put). The data browser lists them, a row each at app.sets.<i>: slot, k (the slot's number),
-# name (its label, which Rename changes), kind (molecule, volume, geometry, other; "" while it
-# loads) and shown. Close takes the dataset away (data-close), and its memory with it.
+# ...) or a surface (.off, .ply, ...). In a browser page the dialog's From this computer... button
+# brings in a file from the user's disk. File > Search the PDB... (libcvc's mol/rcsb.ari) looks a
+# PDB ID up at the RCSB, or searches its archive's text, and opens the entry picked into a new slot
+# too, named by its ID: the host must allow https://search.rcsb.org, https://data.rcsb.org and
+# https://files.rcsb.org, which bin/arimol and the page's config do. A tool's result goes in a new
+# slot too (data-new, then data-put). The data browser lists them, a row each at app.sets.<i>: slot,
+# k (the slot's number), name (its label, which Rename changes), kind (molecule, volume, geometry,
+# other; "" while it loads) and shown. Close takes the dataset away (data-close), and its memory
+# with it.
 #
 # The current molecule, volume and geometry. Each tool takes the current dataset of its kind as its
 # input: data.molecule is a dataset of the app's own whose molecule is the current one's (data-put
@@ -52,8 +57,9 @@ meta:
   name: arimol
   description: "TexMol as an Ariadne application: open molecules, volumes and surfaces, draw molecules in their styles, and make their surfaces, pockets and tunnels, and secondary structures"
   author: cvc
-  # cvc://components/mol/surface.ari (transfix/libcvc#1828, after v4.0.16 was tagged), and
-  # data-new, data-close, the mesh encoder and python: optional: (transfix/libcvc#1755).
+  # cvc://components/mol/surface.ari (transfix/libcvc#1828, after v4.0.16 was tagged) and
+  # mol/rcsb.ari (transfix/libcvc#1840), and data-new, data-close, the mesh encoder and python:
+  # optional: (transfix/libcvc#1755).
   min_libcvc: 4.0.17
   # Its icon, as the shell's Apps menu and Launcher show it (libcvc's
   # docs/roadmap/ARIADNE_SHELL.md 4.9).
@@ -70,6 +76,9 @@ requires:
   - ui.menubar
   - state-info                     # the state inspector (View > Dev tools)
   - state-set-typed
+  # File > Search the PDB: the network, for RCSB's three origins (bin/arimol's --net-allow, the
+  # page config's flags). Without it the window says the network is off; nothing else needs it.
+  - { name: http-get, optional: true }
 
 # The molecule node type (libcvc's cvcGL, M0b): ball-and-stick, space filling, sticks and cartoons.
 customs:
@@ -97,6 +106,7 @@ python:
 import:
   - cvc://components/mol/molecule_view.ari
   - cvc://components/mol/surface.ari
+  - cvc://components/mol/rcsb.ari
   # The HLS surface joins here once it is in a libcvc release (V4, transfix/libcvc#1816):
   #   - cvc://components/volume/hls_surface.ari
   - cvc://components/mesh/pocket_tunnel.ari
@@ -122,7 +132,9 @@ state:
     view: { render: 0, molecule: 0 }   # the main view: the current volume, the current molecule
     framed: ""                     # the current molecule's bounds the camera last framed
     reframe: 0                     # 1: frame the current molecule once its view is built
-    status: "File > Open... reads a molecule (.pdb, .pqr, .xyzr), a volume or a surface."
+    status: >-
+      File > Open... reads a molecule (.pdb, .pqr, .xyzr), a volume or a surface; File > Search
+      the PDB... fetches an entry.
     ui:
       open: 0                      # the file dialog shows while this is true
       file: ""                     # the picked file's handle
@@ -146,6 +158,7 @@ state:
   tree:
     molecule_view: { open: 0 }
     mol_surface: { open: 0 }
+    pdb_search: { open: 0 }
     pocket_tunnel: { open: 0 }
     secondary_structures: { open: 0 }
     transfer_function: { open: 0 }
@@ -176,6 +189,7 @@ on_tick: |
   (processes-step "processes")
   (state-inspector-step "state_inspector")
   (exec-console-step "exec_console")
+  (arimol-take-pdb)
   (arimol-tick)
 
 functions: |
@@ -263,6 +277,18 @@ functions: |
     (set k (arimol-new-slot))
     (data-load (str-concat "d" k) uri)
     (arimol-add-row k (arimol-stem uri) "" "1"))
+  ; File > Search the PDB: the entry the RCSB window opened last (app.pdb.open.n went up), into a
+  ; new slot named by its ID (1GRL from .../1GRL.pdb). The window loads nothing itself (its data
+  ; arg is empty): the app's datasets are its own slots.
+  (defun arimol-take-pdb ()
+    (set n (or (state-get "app.pdb.open.n") ""))
+    (if (= n (or (state-get "app.pdb.taken") ""))
+        #f
+        (begin
+          (state-set "app.pdb.taken" n)
+          (arimol-load (state-get "app.pdb.open.url"))
+          (arimol-status
+            (str-concat "Opening " (state-get "app.pdb.open.id") " from the PDB...")))))
 
   ; ---- the current dataset of each kind ---------------------------------------------------------
   ; SLOT made the current dataset of its kind: data.<kind> (molecule, volume or geometry), a
@@ -520,6 +546,8 @@ menubar:
     items:
       - menu_item: Open...
         on: (state-set "app.ui.open" #t)
+      - menu_item: Search the PDB...
+        on: (state-set "tree.pdb_search.open" #t)
       - menu_item: Save...
         enabled_when: (!= (state-get "app.selected") "")
         on: (arimol-ask-save (state-get "app.selected"))
@@ -666,6 +694,8 @@ windows:
         children:
           - button: Open...
             on: (state-set "app.ui.open" #t)
+          - button: Search the PDB...
+            on: (state-set "tree.pdb_search.open" #t)
           - button: Make current
             on: (arimol-make-current (state-get "app.selected"))
             enabled_when: (!= (state-get "app.selected") "")
@@ -724,6 +754,12 @@ windows:
   - include: surface
     args: { source: molecule, item: molecule, result: su_out, job: mol_surface, title: Molecular surface, id: mol_surface }
     pos: [440, 60]
+    closable: true
+  # The Protein Data Bank at the RCSB: look an ID up or search, then Open into a new slot
+  # (arimol-take-pdb follows app.pdb.open.n).
+  - include: rcsb
+    args: { job: app.pdb, data: "", title: Search the PDB, id: pdb_search }
+    pos: [440, 90]
     closable: true
   # V4's HLS surface joins here once it is in a libcvc release (transfix/libcvc#1816):
   #   - include: hls_surface

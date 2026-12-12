@@ -1,14 +1,18 @@
 @echo off
 rem arimol.cmd: run arimol, TexMol as an Ariadne application, in an Ariadne host, on Windows.
 rem
-rem   arimol [--no-python] [--terminal] [--dry-run] [host flags...] [-- FILE-or-URI...]
-rem   arimol --app PROG.py [--terminal] [--dry-run] [host flags...] [-- program args...]
+rem   arimol [--no-python] [--terminal] [--offline] [--dry-run] [host flags...] [-- FILE-or-URI...]
+rem   arimol --app PROG.py [--terminal] [--offline] [--dry-run] [host flags...] [-- program args...]
 rem
 rem As bin/arimol does elsewhere: `ariglx run` on share\arimol\main.ari, in a window, with Python
 rem (the console, extensions named in ARIMOL_EXTENSIONS, Python programs in arimol's context);
 rem --no-python runs the stock arigl instead; --terminal draws it in the console; --app PROG.py
 rem runs a Python program in arimol's context (ariglx run PROG.py, share\arimol\python on its
 rem sys.path).
+rem
+rem The host may reach the RCSB's three services, for File > Search the PDB (libcvc's
+rem mol/rcsb.ari): search.rcsb.org, data.rcsb.org and files.rcsb.org, over https, and nothing else.
+rem --offline leaves the network off.
 rem
 rem Other options go to the host before the document; arguments after -- are the datasets to open
 rem (a relative path is made absolute), or with --app the program's.
@@ -27,6 +31,7 @@ if not exist "%SHARE%\main.ari" (
 set "NOPYTHON="
 set "APP="
 set "MODE="
+set "NET= --net-allow https://search.rcsb.org --net-allow https://data.rcsb.org --net-allow https://files.rcsb.org"
 set "DRYRUN="
 set "HOSTARGS="
 set "DOCARGS="
@@ -51,6 +56,11 @@ if /i "%~1"=="--app" (
 )
 if /i "%~1"=="--terminal" (
   set "MODE= --terminal"
+  shift
+  goto parse
+)
+if /i "%~1"=="--offline" (
+  set "NET="
   shift
   goto parse
 )
@@ -119,10 +129,10 @@ exit /b 2
 :have_host
 
 if defined APP goto cmdline_app
-set CMDLINE="%HOST%" run%MODE%%HOSTARGS% "%SHARE%\main.ari"%DOCARGS%
+set CMDLINE="%HOST%" run%MODE%%NET%%HOSTARGS% "%SHARE%\main.ari"%DOCARGS%
 goto cmdline_done
 :cmdline_app
-set CMDLINE="%HOST%" run%MODE% --python-path "%SHARE%\python"%HOSTARGS% "%APP%"%DOCARGS%
+set CMDLINE="%HOST%" run%MODE%%NET% --python-path "%SHARE%\python"%HOSTARGS% "%APP%"%DOCARGS%
 :cmdline_done
 
 if not defined DRYRUN goto run
@@ -133,12 +143,13 @@ exit /b 0
 exit /b %ERRORLEVEL%
 
 :usage
-echo usage: %ME% [--no-python] [--terminal] [--dry-run] [host flags...] [-- FILE-or-URI...]
-echo        %ME% --app PROG.py [--terminal] [--dry-run] [host flags...] [-- program args...]
+echo usage: %ME% [--no-python] [--terminal] [--offline] [--dry-run] [host flags...] [-- FILE-or-URI...]
+echo        %ME% --app PROG.py [--terminal] [--offline] [--dry-run] [host flags...] [-- program args...]
 echo.
 echo   --no-python    run in the stock arigl: no Python console, extensions or programs
 echo   --app PROG.py  run a Python program in arimol's context (ariglx run PROG.py)
 echo   --terminal     draw in the console (run --terminal)
+echo   --offline      no network (else the host may reach the RCSB's PDB services)
 echo   --dry-run      print the host command instead of running it
 echo   -h, --help     this help
 echo.
