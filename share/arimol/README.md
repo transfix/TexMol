@@ -15,11 +15,11 @@ the way [nicotina](https://github.com/cy-pca/nicotina) is. It links nothing of T
 application's sources, the GPL-headed ones among them (`THIRD_PARTY_NOTICES.md`), are not part of
 it.
 
-> **Status: AM1, arimol v1.** It needs libcvc 4.0.17 or newer (`meta.min_libcvc`): the
-> molecular surface window (`cvc://components/mol/surface.ari`, transfix/libcvc#1828, which missed
-> v4.0.16), the PDB search window (`cvc://components/mol/rcsb.ari`, transfix/libcvc#1840), and
-> `data-new`, `data-close`, the mesh encoder and optional `python:` blocks (transfix/libcvc#1755). Until 4.0.17 is on cvcpkg.org, arimol runs on an arigl built from
-> libcvc master.
+> **Status: AM1, arimol v1.** It needs libcvc 4.0.17 or newer (`meta.min_libcvc`): the molecular
+> surface window (`cvc://components/mol/surface.ari`, transfix/libcvc#1828, which missed v4.0.16),
+> the PDB search window (`cvc://components/mol/rcsb.ari`, transfix/libcvc#1840), and `data-new`,
+> `data-close`, the mesh encoder and optional `python:` blocks (transfix/libcvc#1755). Until 4.0.17
+> is on cvcpkg.org, arimol runs on an arigl built from libcvc master.
 
 ## Running it
 
@@ -37,6 +37,18 @@ ARIMOL_ARIGL=~/libcvc/build/bin/ariglx bin/arimol    # a libcvc build
 By default the launcher lets the host reach the RCSB's three services (`--net-allow
 https://search.rcsb.org`, `https://data.rcsb.org`, `https://files.rcsb.org`), for File > Search the
 PDB, and no other origin. `--offline` allows none.
+
+**From a release.** Each TexMol release (a `v*` tag) has arimol's archives beside the Qt
+application's packages, `arimol-VERSION-PLATFORM-ARCH` (`.tar.gz` on Linux, `.zip` on macOS and
+Windows), for Linux x86_64 and arm64, macOS arm64 and Windows x86_64. Each is a hermetic cvcpkg
+prefix: ariglx and everything it needs to run from cvcpkg.org (libcvc, its component library, vtk,
+SDL3, CPython with numpy), and arimol installed into it by its recipe; headers, static and import
+libraries and debug symbols are left out. Unpack it anywhere and run `bin/arimol` (`bin\arimol.cmd`
+on Windows); nothing else is installed. `.github/workflows/arimol-bundle.yml` builds them
+(`ci/arimol/bundle.sh`), unpacks each in another directory and runs ariglx, its Python, the launcher
+and `tests/arimol/run.sh` there, on each pull request that touches arimol and on the tag, where
+`ci.yml`'s release job attaches them. A platform whose ariglx has a libcvc older than
+`meta.min_libcvc` is left out of the release, with a warning.
 
 Once the `arimol` recipe (`recipes/arimol`) is published, `cvcpkg install arimol` installs the
 documents, the package and the launcher beside ariglx. On Windows the launcher is

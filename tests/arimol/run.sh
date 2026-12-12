@@ -254,11 +254,26 @@ if "$ARIGL" python -c 'import sys' >/dev/null 2>&1; then
   echo "exit $?" >>"$out/extension.txt"
   check "$host: an extension loads and runs in arimol's context" "$out/extension.txt" \
     "ext_probe: 1 frame, 0 datasets" "exit 0"
-  "$ARIGL" snapshot --terminal --frames 60 --width 120 --height 40 \
-    --python-path "$share/python" "${net[@]}" "$here/app_probe.py" >"$out/app.txt" 2>&1
-  echo "exit $?" >>"$out/app.txt"
-  check "$host: a program runs in arimol's context (--app)" "$out/app.txt" \
-    "app_probe: twice 21 = 42" File View Tools "exit 0"
+  # A Python program runs in a window, not --terminal: a snapshot --png, which needs a display
+  # (or ARIMOL_TEST_PNG=1 to try offscreen), as arirov's test does (transfix/volrover#55).
+  if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ "${ARIMOL_TEST_PNG:-}" = 1 ]; then
+    "$ARIGL" snapshot --frames 60 --width 480 --height 360 --png "$out/app.png" \
+      --python-path "$share/python" "${net[@]}" "$here/app_probe.py" >"$out/app.txt" 2>&1
+    echo "exit $?" >>"$out/app.txt"
+    # libcvc 4.0.16's GL runtime binding has no set_document_args, which Host.load(path, args)
+    # (arimol.start) calls: the program can't load arimol on that host. A host with the fix runs it.
+    if grep -q "has no attribute 'set_document_args'" "$out/app.txt"; then
+      skip "$host: a program in arimol's context (--app): this ariglx's AriRuntime has no \
+set_document_args (a libcvc bug; $out/app.txt)"
+    elif [ -s "$out/app.png" ]; then
+      check "$host: a program runs in arimol's context (--app)" "$out/app.txt" \
+        "status: app_probe: twice 21 = 42" "exit 0"
+    else
+      fail "$host: a program runs in arimol's context (--app): no picture" "$out/app.txt"
+    fi
+  else
+    skip "$host: a program in arimol's context (--app): no display (ARIMOL_TEST_PNG=1: offscreen)"
+  fi
 else
   skip "Python in the host: $host is not a scripting host (ariglx)"
 fi
