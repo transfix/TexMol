@@ -259,10 +259,23 @@ jobs:
           path: ${{ github.workspace }}/_install/
           retention-days: 14
 
-  # ── Release ──
-  release:
+  # ── arimol's archives ──
+  # arimol (share/arimol), TexMol as an Ariadne application, ships with each release: per platform,
+  # a hermetic cvcpkg prefix with ariglx and arimol (.github/workflows/arimol-bundle.yml), uploaded
+  # as package-arimol-* for the release job to attach.
+  arimol:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    uses: ./.github/workflows/arimol-bundle.yml
+    with:
+      version: ${{ github.ref_name }}
+
+  # ── Release ──
+  # It waits for arimol's archives but doesn't depend on them: a platform whose archive failed, or
+  # whose ariglx is older than arimol needs, is left out, and the Qt application's packages still
+  # ship.
+  release:
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success' }}
+    needs: [build, arimol]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -281,10 +294,23 @@ jobs:
             -exec cp {} release-assets/ \;
           ls -la release-assets/
 
+      - name: Describe arimol's archives
+        run: |
+          : >release-notes.md
+          if ls release-assets/arimol-* >/dev/null 2>&1; then
+            cat >release-notes.md <<'EOF'
+          **arimol**, TexMol as an Ariadne application, is in the `arimol-*` archives: one per
+          platform, with ariglx and everything it needs from cvcpkg.org. Unpack one and run
+          `bin/arimol` (`bin\arimol.cmd` on Windows); its `README-arimol.txt` says more.
+
+          EOF
+          fi
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: release-assets/*
+          body_path: release-notes.md
           generate_release_notes: true
           draft: false
           prerelease: ${{ contains(github.ref, '-') }}

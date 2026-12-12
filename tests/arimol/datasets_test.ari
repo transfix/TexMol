@@ -1,0 +1,76 @@
+# datasets_test.ari — arimol's datasets, through the app (`arigl test`). Not a document of its own:
+# tests/arimol/run.sh appends this `tests:` block to a copy of share/arimol/main.ari, with the
+# fixtures (tests/arimol/data) in data/ beside it, and runs that with `arigl test`. The tests run in
+# arimol's scope, one at a time, after init: and the first frame, with its functions.
+#
+#   - a molecule, a volume and a surface open, each the current one of its kind;
+#   - the molecule node draws the current molecule (1GRL's 4,186 atoms), and it is framed;
+#   - rename, save (through the app's encoders) and close, and a closed current dataset's place.
+#
+# A test is an action, held to the action lane's step cap: the waits poll cheap keys slowly, and
+# the longer stories are split into tests that run one after another on the same app.
+
+tests:
+  opens_each_kind: |
+    (arimol-load "data/1grl.pdb")
+    (arimol-load "data/tiny.rawiv")
+    (arimol-load "data/tet.off")
+    ; Each is classified, then made the current one of its kind, as it becomes ready.
+    (while (or (!= (state-get "app.current.molecule") "d0") (!= (state-get "app.current.volume") "d1")
+               (!= (state-get "app.current.geometry") "d2"))
+      (sleep 0.05))
+    (assert (= (arimol-count) 3) (arimol-count))
+    (assert (= (arimol-kind "d0") "molecule") (arimol-kind "d0"))
+    (assert (= (arimol-kind "d1") "volume") (arimol-kind "d1"))
+    (assert (= (arimol-kind "d2") "geometry") (arimol-kind "d2"))
+    (assert (= (arimol-name "d0") "1grl") (arimol-name "d0"))
+    (assert (= (state-get "app.current.molecule") "d0"))
+    (assert (= (state-get "app.current.volume") "d1"))
+    (assert (= (state-get "app.current.geometry") "d2"))
+    (assert (= (state-get "app.pick.molecule") "1grl"))
+    (assert (= (state-get "app.names.molecule") "1grl"))
+    ; The current molecule is the Molecule window's node's, not its slot's.
+    (assert (= (state-get "app.slot.0.shown") "0"))
+    (assert (= (state-get "app.view.molecule") "1"))
+    (assert (= (state-get "app.slot.2.shown") "1"))
+    (assert (= (state-get "app.view.render") "1"))
+
+  draws_and_frames_the_molecule: |
+    (set n "graphics.root.children.molecule.")
+    (while (!= (state-get "app.reframe") "0") (sleep 0.05))
+    (assert (= (state-get (str-concat n "info.atoms")) "4186") (state-get (str-concat n "info.atoms")))
+    (assert (= (state-get (str-concat n "busy")) "0"))
+    (assert (!= (or (state-get "app.framed") "") ""))
+    (assert (= (state-get "viewers.main.camera.frame") (state-get "app.framed")))
+
+  renames_and_saves: |
+    (arimol-rename "d0" "GroEL")
+    (assert (= (arimol-name "d0") "GroEL"))
+    (assert (= (state-get "app.pick.molecule") "GroEL"))
+    (arimol-save "d0" "groel_saved.pdb")
+    (assert (string.starts-with (state-get "app.status") "Saved GroEL") (state-get "app.status"))
+
+  closes_the_current_surface: |
+    ; The surface was the current geometry: closed, there is none.
+    (arimol-close "d2")
+    (assert (= (arimol-count) 2))
+    (assert (= (state-get "app.current.geometry") ""))
+    (assert (= (state-get "app.slot.2.shown") "0"))
+
+  opens_a_second_molecule: |
+    ; Not made current: the first stays the Molecule window's.
+    (arimol-load "data/1grl.pdb")
+    (while (= (or (state-get "app.sets.2.kind") "") "") (sleep 0.05))
+    (assert (= (state-get "app.sets.2.slot") "d3"))
+    (assert (= (state-get "app.sets.2.name") "1grl"))
+    (assert (= (state-get "app.current.molecule") "d0"))
+
+  makes_it_current_and_closes_it: |
+    ; Made current, the first is drawn by its slot's node again.
+    (arimol-make-current "d3")
+    (while (!= (state-get "app.slot.0.shown") "1") (sleep 0.05))
+    (assert (= (state-get "app.current.molecule") "d3"))
+    (assert (= (state-get "app.slot.3.shown") "0"))
+    ; Closing it puts the first back.
+    (arimol-close "d3")
+    (assert (= (state-get "app.current.molecule") "d0"))

@@ -1,0 +1,93 @@
+# tools_test.ari — arimol's tools, each run on 1GRL through the app (`arigl test`). Not a document
+# of its own: tests/arimol/run.sh appends this `tests:` block to a copy of share/arimol/main.ari,
+# with the fixtures (tests/arimol/data) in data/ beside it, and runs that with `arigl test`. The
+# tests run in arimol's scope, one at a time, after init: and the first frame, with its functions.
+#
+#   - the molecular surface (SES): its field and then its surface become datasets, the surface the
+#     current geometry, the field the current volume, hidden;
+#   - a blur's surface, a second surface dataset;
+#   - pockets and tunnels, then the secondary structures, on the current surface.
+#
+# Each waits until the app has taken its job's results in: app.taken.<out> counts the runs taken
+# (the residents run in slices, so the rows themselves may appear over a few frames), or until the
+# job failed. A finished job's status is its stepper's summary ("... triangles, area ..."), so the
+# tests check only that it neither failed nor was cancelled. A test is an action, held to the
+# action lane's step cap, so the waits poll slowly.
+
+tests:
+  molecular_surface: |
+    (arimol-load "data/1grl.pdb")
+    (while (!= (state-get "app.current.molecule") "d0") (sleep 0.05))
+    ; A smaller grid than the default 64^3, for the test's time.
+    (state-set "mol_surface.ses.dims" "[33, 33, 33]")
+    (set taken (or (state-get "app.taken.su_out") "0"))
+    (mol-surface-run "mol_surface" "molecule" "molecule")
+    (while (= (or (state-get "app.taken.su_out") "0") taken)
+      (set s (or (state-get "mol_surface.status") ""))
+      (assert (not (string.starts-with s "failed")) s)
+      (sleep 0.25))
+    (set s (or (state-get "mol_surface.status") ""))
+    (assert (not (or (string.starts-with s "failed") (= s "cancelled"))) s)
+    (assert (= (arimol-count) 3) (arimol-count))
+    (set surface (state-get "app.current.geometry"))
+    (assert (= (arimol-name surface) "surface of 1grl") (arimol-name surface))
+    (assert (= (arimol-kind surface) "geometry"))
+    (set field (state-get "app.current.volume"))
+    (assert (= (arimol-name field) "field of 1grl") (arimol-name field))
+    (assert (= (arimol-field (arimol-row-of field) "shown") "0") "the field is drawn only when asked")
+    (assert (= (state-get "app.view.render") "0"))
+    (assert (= (state-get "mol_surface.info.field") "ses"))
+    (assert (= (state-get "mol_surface.info.isovalue") "1.4") (state-get "mol_surface.info.isovalue"))
+    (assert (> (int (state-get "mol_surface.info.triangles")) 1000) (state-get "mol_surface.info.triangles"))
+    (assert (> (float (state-get "mol_surface.info.area")) 10000.0) (state-get "mol_surface.info.area"))
+    (assert (> (float (state-get "mol_surface.info.volume")) 30000.0) (state-get "mol_surface.info.volume"))
+
+  blur_surface: |
+    (set before (arimol-count))
+    (state-set "mol_surface.field" "blur")
+    (state-set "mol_surface.blur.resolution" "2")
+    (set taken (or (state-get "app.taken.su_out") "0"))
+    (mol-surface-run "mol_surface" "molecule" "molecule")
+    (while (= (or (state-get "app.taken.su_out") "0") taken)
+      (set s (or (state-get "mol_surface.status") ""))
+      (assert (not (string.starts-with s "failed")) s)
+      (sleep 0.25))
+    (set s (or (state-get "mol_surface.status") ""))
+    (assert (not (or (string.starts-with s "failed") (= s "cancelled"))) s)
+    (assert (= (state-get "mol_surface.info.field") "blur"))
+    (assert (= (state-get "mol_surface.info.isovalue") "1") (state-get "mol_surface.info.isovalue"))
+    (assert (= (arimol-name (state-get "app.current.geometry")) "surface of 1grl 2")
+            (arimol-name (state-get "app.current.geometry")))
+    (assert (= (arimol-count) (+ before 2)) (arimol-count))
+
+  pockets_and_tunnels: |
+    (set before (arimol-count))
+    (set taken (or (state-get "app.taken.pt_out") "0"))
+    (pocket-tunnel-run "pocket_tunnel" "geometry" "geometry")
+    (while (= (or (state-get "app.taken.pt_out") "0") taken)
+      (set s (or (state-get "pocket_tunnel.status") ""))
+      (assert (not (string.starts-with s "failed")) s)
+      (sleep 0.25))
+    (set s (or (state-get "pocket_tunnel.status") ""))
+    (assert (not (or (string.starts-with s "failed") (= s "cancelled"))) s)
+    (assert (= (arimol-count) (+ before 1)) (arimol-count))
+    (assert (= (arimol-field before "name") "pockets of surface of 1grl 2")
+            (arimol-field before "name"))
+    (assert (= (arimol-field before "kind") "geometry"))
+    (assert (>= (int (state-get "pocket_tunnel.info.points")) 1000)
+            (state-get "pocket_tunnel.info.points"))
+
+  secondary_structures: |
+    (set before (arimol-count))
+    (set taken (or (state-get "app.taken.ss_out") "0"))
+    (secondary-structures-run "secondary_structures" "geometry" "geometry")
+    (while (= (or (state-get "app.taken.ss_out") "0") taken)
+      (set s (or (state-get "secondary_structures.status") ""))
+      (assert (not (string.starts-with s "failed")) s)
+      (sleep 0.25))
+    (set s (or (state-get "secondary_structures.status") ""))
+    (assert (not (or (string.starts-with s "failed") (= s "cancelled"))) s)
+    (assert (= (arimol-count) (+ before 3)) (arimol-count))
+    (assert (= (arimol-field before "name") "helices of surface of 1grl 2"))
+    (assert (= (arimol-field (+ before 1) "name") "sheets of surface of 1grl 2"))
+    (assert (= (arimol-field (+ before 2) "name") "skeleton of surface of 1grl 2"))
