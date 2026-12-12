@@ -37,6 +37,15 @@ Once the `arimol` recipe (`recipes/arimol`) is published, `cvcpkg install arimol
 documents, the package and the launcher beside ariglx. On Windows the launcher is
 `bin\arimol.cmd`.
 
+## In a browser
+
+https://transfix.github.io/TexMol/ (it redirects to `arimol/`) is arimol in ariglx-web, with 1GRL
+open: `.github/workflows/arimol-pages.yml` builds the site with `ci/arimol/pages.sh` (ariglx-web
+from cvcpkg.org, arimol's documents, icons and package, and libcvc's 1GRL copied onto the page's
+origin and checked against its SHA-256). A pull request builds and checks it; master, a daily run
+and `workflow_dispatch` deploy it, once ariglx-web's libcvc is 4.0.17 or newer (`meta.min_libcvc`).
+Until then the deploy is skipped with a warning.
+
 ## Python: extensions and programs
 
 `main.ari`'s `python:` block puts `share/arimol/python` on `sys.path`, imports the `arimol`
@@ -143,6 +152,5 @@ job's summary. After a libcvc release, re-run the job (or `workflow_dispatch`).
   mounted: F3, F4). They come with their libcvc ports (AM2).
 - **Picking an atom** in the main view: the Molecule window's Picked section shows what an
   `input: pick` view picked, and the main view has none yet.
-- **In a browser.** An arigl-web page like arirov's, once Pages is set up for this repository.
 - Save asks for a name, not a place; Download PDB (a fetch through the shell's network policy,
   SH11).
