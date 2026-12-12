@@ -98,7 +98,9 @@ launch() { # launch NAME [ENV=VALUE...] -- [arimol args...]: bin/arimol's output
   local envs=()
   while [ $# -gt 0 ] && [ "$1" != -- ]; do envs+=("$1"); shift; done
   shift
-  (cd "$work/data" && env "${envs[@]}" sh "$root/bin/arimol" "$@") >"$out/$name.txt" 2>&1
+  # ${envs[@]+...}: macOS's bash 3.2 calls an empty array unbound under set -u.
+  (cd "$work/data" && env ${envs[@]+"${envs[@]}"} sh "$root/bin/arimol" "$@") \
+    >"$out/$name.txt" 2>&1
   echo "exit $?" >>"$out/$name.txt"
 }
 
