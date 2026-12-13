@@ -17,16 +17,16 @@
 #
 # The data. The app's datasets are on the state tree under its prefix, data.d0, data.d1, ...: a slot
 # each, never reused. File > Open reads the file the user picks into a new slot (file_dialog,
-# data-open): a molecule (.pdb, .ent, .pqr, .xyzr, decoded as a molecule), a volume (.rawiv, .mrc,
-# ...) or a surface (.off, .ply, ...). In a browser page the dialog's From this computer... button
-# brings in a file from the user's disk. File > Search the PDB... (libcvc's mol/rcsb.ari) looks a
-# PDB ID up at the RCSB, or searches its archive's text, and opens the entry picked into a new slot
-# too, named by its ID: the host must allow https://search.rcsb.org, https://data.rcsb.org and
-# https://files.rcsb.org, which bin/arimol and the page's config do. A tool's result goes in a new
-# slot too (data-new, then data-put). The data browser lists them, a row each at app.sets.<i>: slot,
-# k (the slot's number), name (its label, which Rename changes), kind (molecule, volume, geometry,
-# other; "" while it loads) and shown. Close takes the dataset away (data-close), and its memory
-# with it.
+# data-open): a molecule (.pdb, .ent, .pqr, .xyzr, and PDBx/mmCIF's .cif and .mmcif, decoded as a
+# molecule), a volume (.rawiv, .mrc, ...) or a surface (.off, .ply, ...). In a browser page the
+# dialog's From this computer... button brings in a file from the user's disk. File > Search the
+# PDB... (libcvc's mol/rcsb.ari) looks a PDB ID up at the RCSB, or searches its archive's text, and
+# opens the entry picked into a new slot too, named by its ID: the host must allow
+# https://search.rcsb.org, https://data.rcsb.org and https://files.rcsb.org, which bin/arimol and
+# the page's config do. A tool's result goes in a new slot too (data-new, then data-put). The data
+# browser lists them, a row each at app.sets.<i>: slot, k (the slot's number), name (its label,
+# which Rename changes), kind (molecule, volume, geometry, other; "" while it loads) and shown.
+# Close takes the dataset away (data-close), and its memory with it.
 #
 # The current molecule, volume and geometry. Each tool takes the current dataset of its kind as its
 # input: data.molecule is a dataset of the app's own whose molecule is the current one's (data-put
@@ -133,8 +133,8 @@ state:
     framed: ""                     # the current molecule's bounds the camera last framed
     reframe: 0                     # 1: frame the current molecule once its view is built
     status: >-
-      File > Open... reads a molecule (.pdb, .pqr, .xyzr), a volume or a surface; File > Search
-      the PDB... fetches an entry.
+      File > Open... reads a molecule (.pdb, .cif, .pqr, .xyzr), a volume or a surface; File >
+      Search the PDB... fetches an entry.
     ui:
       open: 0                      # the file dialog shows while this is true
       file: ""                     # the picked file's handle
@@ -619,8 +619,8 @@ contributes:
 windows:
   # ---- dialogs -------------------------------------------------------------------------------------
   - file_dialog: Open a dataset
-    accept: [.pdb, .ent, .pdb1, .pqr, .xyzr, .rawiv, .rawv, .mrc, .map, .vtk, .off, .ply, .raw,
-             .rawn, .obj, .stl]
+    accept: [.pdb, .ent, .pdb1, .cif, .mmcif, .pqr, .xyzr, .rawiv, .rawv, .mrc, .map, .vtk, .off,
+             .ply, .raw, .rawn, .obj, .stl]
     show: app.ui.open
     bind: app.ui.file
     on: (arimol-open (state-get "app.ui.file"))
