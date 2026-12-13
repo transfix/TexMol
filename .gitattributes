@@ -1,0 +1,12 @@
+# arimol's launchers and scripts keep their line endings on every checkout: cmd.exe needs CRLF for
+# its labels and goto, and sh fails on a carriage return.
+bin/arimol.cmd text eol=crlf
+bin/arimol text eol=lf
+recipes/arimol/build.sh text eol=lf
+tests/arimol/*.sh text eol=lf
+tests/arimol/*.py text eol=lf
+ci/arimol/*.sh text eol=lf
+share/arimol/python/**/*.py text eol=lf
+tests/arimol/data/*.rawiv binary
+tests/arimol/data/*.off text eol=lf
+tests/arimol/data/*.pdb text eol=lf

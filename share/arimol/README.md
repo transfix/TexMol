@@ -1,0 +1,187 @@
+# arimol
+
+**arimol** is TexMol as an [Ariadne](https://github.com/transfix/libcvc/blob/master/docs/ARIADNE.md)
+application: open molecules, volumes and surfaces, browse them as datasets, draw molecules in their
+styles, and make their surfaces, pockets and tunnels, and secondary structures. It is documents
+and a small Python package: `share/arimol/main.ari`, its icons and `share/arimol/python/arimol`.
+Every node type, job and verb it uses is libcvc's, and every tool window is a component of
+libcvc's library. It runs in `ariglx` (arigl with an embedded Python), so Python extensions and
+Python programs work in its context. The stock `arigl` runs it too, without the Python.
+
+It lives here, beside TexMol's Qt application, until it reaches parity (libcvc's
+[apps roadmap](https://github.com/transfix/libcvc/blob/master/docs/roadmap/VOLROVER-TEXMOL-APPS-ROADMAP.md),
+§6 and §9 item 2). It is built the way arirov is (transfix/volrover's `share/arirov`), and arirov
+the way [nicotina](https://github.com/cy-pca/nicotina) is. It links nothing of TexMol's: the Qt
+application's sources, the GPL-headed ones among them (`THIRD_PARTY_NOTICES.md`), are not part of
+it.
+
+> **Status: AM1, arimol v1.** It needs libcvc 4.0.17 or newer (`meta.min_libcvc`): the molecular
+> surface window (`cvc://components/mol/surface.ari`, transfix/libcvc#1828, which missed v4.0.16),
+> the PDB search window (`cvc://components/mol/rcsb.ari`, transfix/libcvc#1840), and `data-new`,
+> `data-close`, the mesh encoder and optional `python:` blocks (transfix/libcvc#1755). Until 4.0.17
+> is on cvcpkg.org, arimol runs on an arigl built from libcvc master.
+
+## Running it
+
+```bash
+cvcpkg install ariglx                # libcvc 4.0.17 or newer
+bin/arimol                           # a window: ariglx run share/arimol/main.ari
+bin/arimol -- 1grl.pdb map.rawiv     # with datasets open (files, or https:// with --net-allow)
+bin/arimol --no-python               # the stock arigl: no Python console, extensions or programs
+bin/arimol --terminal                # drawn in the terminal
+bin/arimol --offline                 # no network: File > Search the PDB says it is off
+bin/arimol --app myapp.py            # a Python program in arimol's context
+ARIMOL_ARIGL=~/libcvc/build/bin/ariglx bin/arimol    # a libcvc build
+```
+
+By default the launcher lets the host reach the RCSB's three services (`--net-allow
+https://search.rcsb.org`, `https://data.rcsb.org`, `https://files.rcsb.org`), for File > Search the
+PDB, and no other origin. `--offline` allows none.
+
+**From a release.** Each TexMol release (a `v*` tag) has arimol's archives beside the Qt
+application's packages, `arimol-VERSION-PLATFORM-ARCH` (`.tar.gz` on Linux, `.zip` on macOS and
+Windows), for Linux x86_64 and arm64, macOS arm64 and Windows x86_64. Each is a hermetic cvcpkg
+prefix: ariglx and everything it needs to run from cvcpkg.org (libcvc, its component library, vtk,
+SDL3, CPython with numpy), and arimol installed into it by its recipe; headers, static and import
+libraries and debug symbols are left out. Unpack it anywhere and run `bin/arimol` (`bin\arimol.cmd`
+on Windows); nothing else is installed. `.github/workflows/arimol-bundle.yml` builds them
+(`ci/arimol/bundle.sh`), unpacks each in another directory and runs ariglx, its Python, the launcher
+and `tests/arimol/run.sh` there, on each pull request that touches arimol and on the tag, where
+`ci.yml`'s release job attaches them. A platform whose ariglx has a libcvc older than
+`meta.min_libcvc` is left out of the release, with a warning.
+
+Once the `arimol` recipe (`recipes/arimol`) is published, `cvcpkg install arimol` installs the
+documents, the package and the launcher beside ariglx. On Windows the launcher is
+`bin\arimol.cmd`.
+
+## In a browser
+
+https://transfix.github.io/TexMol/ (it redirects to `arimol/`) is arimol in ariglx-web, with 1GRL
+open: `.github/workflows/arimol-pages.yml` builds the site with `ci/arimol/pages.sh` (ariglx-web
+from cvcpkg.org, arimol's documents, icons and package, and libcvc's 1GRL copied onto the page's
+origin and checked against its SHA-256). A pull request builds and checks it; master, a daily run
+and `workflow_dispatch` deploy it, once ariglx-web's libcvc is 4.0.17 or newer (`meta.min_libcvc`).
+Until then the deploy is skipped with a warning.
+
+The page reads the user's own files: File > Open's dialog has a **From this computer...** button,
+which opens the browser's file picker and brings the file into the page's private storage, where it
+opens like any other. File > Save downloads the file. File > Search the PDB works there too: the
+RCSB's services allow any origin, and the page's config (`flags`) allows the three of them.
+
+## Python: extensions and programs
+
+`main.ari`'s `python:` block puts `share/arimol/python` on `sys.path`, imports the `arimol`
+package and calls `arimol.load_extensions()`. The console's cells (View > Dev tools > Python
+console) run in the same namespace, with `arimol` imported.
+
+**An extension** is a module with `setup(host)`, called with the `pycvc.ari.Host` running arimol:
+it adds functions the document's programs can call (`host.function`), watches state
+(`host.watch`), runs on each frame (`host.on_frame`) and calls arimol's helpers. Name it in
+`ARIMOL_EXTENSIONS` (commas or spaces between names) and put its directory on the host's
+`--python-path`, or register it from an installed package as an entry point in the group
+`arimol.extensions`. One that fails to load is reported on stderr, and the others still load.
+
+```python
+# myext.py:  ARIMOL_EXTENSIONS=myext bin/arimol --python-path .
+import arimol
+
+def setup(host):
+    @host.function("myext-count")
+    def count():
+        return len(arimol.datasets())
+
+    arimol.status("myext: ready")
+```
+
+**A program** runs arimol inside itself: `arimol.start(args)` loads `main.ari` (with `args` as the
+datasets to open) and returns the Host, and the program adds what it needs before `host.run()`.
+`bin/arimol --app myapp.py` runs one with the package on its path.
+
+```python
+import arimol
+
+host = arimol.start(["1grl.pdb"])
+host.on_frame(lambda dt: None)       # the program's own work, each frame
+host.run()
+```
+
+The package's helpers: `arimol.host()`, `arimol.datasets()` (the data browser's rows: name, kind,
+key, shown), `arimol.open_dataset(uri)`, `arimol.status(text)`, `arimol.loaded` and
+`arimol.failed` (the extensions), `arimol.DOCUMENT`.
+
+## What it does
+
+- **Menus.** File (Open, Save, Close, Quit), View (the data browser, the Molecule window, the
+  transfer function, the raycast, viewer settings, the camera, the lighting, Dev tools), Surfaces,
+  Tools, and Help (About), which joins the shell's Help menu when arimol runs inside libcvc's
+  shell.
+- **Datasets.** Each file the user opens (File > Open, `file_dialog:` and `data-open`) is a dataset
+  under the app's prefix, `data.d0`, `data.d1`, ..., never reused: a molecule (`.pdb`, `.ent`,
+  `.pqr`, `.xyzr`), a volume (`.rawiv`, `.mrc`, ...) or a surface (`.off`, `.ply`, ...). The data
+  browser lists them (a `table`: show, name, kind, status, current) with Make current, Rename, Save
+  and Close, the selected one's outputs in a `tree`. Close frees the dataset (`data-close`).
+- **The Protein Data Bank.** File > Search the PDB (and the data browser's button) opens libcvc's
+  `mol/rcsb` window: type a PDB ID (`1GRL`) or words (`chaperonin`). An ID is looked up; words
+  search the RCSB's archive, kept to entries with a PDB-format file, 25 to a page with each entry's
+  title, method, resolution, atom count and year. Open (or a double-click) opens the entry's `.pdb`
+  into a new dataset named by its ID. Entries with mmCIF coordinates only (the largest ones) are
+  refused, saying so: libcvc does not read mmCIF yet. Entries and files are the RCSB PDB's
+  (rcsb.org), under CC0 1.0.
+- **The current molecule, volume and geometry.** Each tool takes the current dataset of its kind.
+  `data.molecule` is a dataset of the app's own whose molecule is the chosen one's (`data-put` of
+  that very molecule, no copy), and `data.volume` and `data.geometry` likewise. The main view draws
+  the current molecule in the Molecule window's style (libcvc's `mol/molecule_view`: ball and
+  stick, space filling, sticks or a cartoon, coloured by element, chain, residue, B-factor or
+  secondary structure, its chains each shown or hidden), framed once its view is built; each other
+  shown molecule and surface; and the current volume, raycast.
+- **Tools.** Each window is `include:`d from libcvc's collections:
+  - Surfaces > Molecular surface (`mol/surface`): the current molecule's solvent-excluded surface
+    or a Gaussian blur's, with its area and the volume it encloses;
+  - Tools > Pockets and tunnels and Secondary structures (`mesh/pocket_tunnel`,
+    `mesh/secondary_structures`), on the current surface;
+  - the transfer function and raycast settings (`volume/`) for the current volume;
+  - `dev/`: processes, the state inspector, the exec console and the Python console.
+
+  Each tool runs as a job beside the frame; its result becomes a new dataset (`data-new`, then
+  `data-put`), named for the tool and its input. A new surface is made the current geometry, so
+  pockets and tunnels and the secondary structures take it next. A Jobs window lists every tool's
+  progress, with Stop.
+
+## Tests
+
+`tests/arimol/run.sh` runs on ariglx (`.github/workflows/arimol.yml` installs it from cvcpkg.org
+with `ci/arimol/install-hosts.sh`):
+
+- the launcher, from the checkout and from a prefix the recipe's `build.sh` installed into;
+- the `arimol` package against a stand-in host (`tests/arimol/test_arimol_package.py`, no
+  Ariadne host needed);
+- `ariglx check`: it loads with no warning;
+- `ariglx snapshot --terminal`: the menu bar and the data browser as text, empty and with a
+  molecule, a volume and a surface open;
+- `ariglx test`: the datasets (`tests/arimol/datasets_test.ari`), an entry the PDB window opened
+  (`tests/arimol/pdb_test.ari`, with the fixture's path for its URL: nothing reaches rcsb.org; the
+  window itself is tested in libcvc against a stand-in for the RCSB) and each tool on 1GRL
+  (`tests/arimol/tools_test.ari`) through the app. Each is a `tests:` block that `run.sh`
+  appends to a copy of `main.ari`, with the fixtures (`tests/arimol/data`) beside it;
+- Python in the host: an extension (`tests/arimol/ext_probe.py`, through `ARIMOL_EXTENSIONS`) and
+  a program (`tests/arimol/app_probe.py`, as `--app` runs it) each run in arimol's context;
+- `ariglx snapshot --png`: the main window against `tests/arimol/golden/arimol.png`, with libcvc's
+  tolerance for its goldens (`tests/arimol/png_compare.py`).
+
+While the newest ariglx on cvcpkg.org has a libcvc older than `meta.min_libcvc`, the workflow runs
+only the launcher, recipe and package tests and marks the others skipped, with a warning in the
+job's summary. After a libcvc release, re-run the job (or `workflow_dispatch`).
+
+## Not here yet
+
+- **The HLS surface** (TexMol's SES by higher-order level sets): libcvc's
+  `volume/hls_surface.ari` with its atoms input, from its HLS port (V4, transfix/libcvc#1816).
+  Its window joins once it is in a libcvc release; Surfaces > HLS surface is shown, disabled,
+  until then.
+- **Morphological pockets** (`mol/pockets`, T2), the molecular characteristics, interfaces and the
+  docking filters (T3), curvatures and Coulomb colouring (T6), and F2Dock (aridock's documents,
+  mounted: F3, F4). They come with their libcvc ports (AM2).
+- **Picking an atom** in the main view: the Molecule window's Picked section shows what an
+  `input: pick` view picked, and the main view has none yet.
+- Save asks for a name, not a place; Download PDB (a fetch through the shell's network policy,
+  SH11).

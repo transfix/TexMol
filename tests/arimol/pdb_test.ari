@@ -1,0 +1,31 @@
+# pdb_test.ari — File > Search the PDB, arimol's side (`arigl test`). Not a document of its own:
+# tests/arimol/run.sh appends this `tests:` block to a copy of share/arimol/main.ari, with the
+# fixtures in data/ beside it, as it does the others.
+#
+# libcvc's mol_rcsb_test runs the window itself (cvc://components/mol/rcsb.ari) against a stand-in
+# for RCSB's services. This checks what arimol does with what the window opens: the entry opened
+# last (app.pdb.open.*, open.n gone up) becomes a new slot named by its ID, a molecule, made the
+# current one, and is taken once. The test writes those keys as the window's rcsb-open does, with
+# the fixture's path for the URL, so nothing reaches rcsb.org.
+
+tests:
+  takes_what_the_window_opened: |
+    (assert (= (state-get "tree.pdb_search.open") "0") "the window starts closed")
+    (set before (arimol-count))
+    (state-set "app.pdb.open.id" "1GRL")
+    (state-set "app.pdb.open.title" "THE CRYSTAL STRUCTURE OF THE BACTERIAL CHAPERONIN GROEL")
+    (state-set "app.pdb.open.url" "data/1grl.pdb")
+    (state-set "app.pdb.open.n" "1")
+    (while (= (arimol-count) before) (sleep 0.05))
+    (set slot (state-get (str-concat "app.sets." before ".slot")))
+    (while (= (or (arimol-kind slot) "") "") (sleep 0.05))
+    (assert (= (arimol-kind slot) "molecule") (arimol-kind slot))
+    (assert (= (arimol-name slot) "1grl") (arimol-name slot))
+    (assert (= (state-get "app.current.molecule") slot) (state-get "app.current.molecule"))
+    (assert (= (state-get "app.pdb.taken") "1") (state-get "app.pdb.taken"))
+
+  takes_it_once: |
+    ; Frames go by with open.n unchanged: no second slot.
+    (set before (arimol-count))
+    (sleep 0.3)
+    (assert (= (arimol-count) before) (arimol-count))

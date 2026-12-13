@@ -15,6 +15,18 @@ Visualization Center's website:
 http://cvcweb.ices.utexas.edu/cvc
 
 
+arimol
+------
+
+arimol (share/arimol/README.md) is TexMol rebuilt as an Ariadne
+application: documents only (share/arimol/main.ari) over libcvc's
+component library, run in the stock arigl with bin/arimol. It lives
+here beside the Qt application, which stays until arimol reaches
+parity. It has a recipe (recipes/arimol) and tests (tests/arimol,
+.github/workflows/arimol.yml) of its own, and needs none of the
+build that INSTALL describes.
+
+
 License
 -------
 
