@@ -23,8 +23,9 @@
 #     7 does (Xvfb in CI, a desktop; ARIMOL_TEST_GL=1 tries anyway).
 #  6. Python in the host (a scripting host only): an extension ($ARIMOL_EXTENSIONS) loads and runs
 #     in arimol's context, and a program does (bin/arimol --app's command line).
-#  7. snapshot --png: the main window against tests/arimol/golden/arimol.png (png_compare.py,
-#     libcvc's tolerance), where there is a display (Xvfb in CI).
+#  7. snapshot --png: the main window against tests/arimol/golden/arimol.png, or the machine's own
+#     arimol-$(uname -m).png where there is one (png_compare.py, libcvc's tolerance), where there is
+#     a display (Xvfb in CI).
 #
 # Outputs (snapshots, logs) go to $ARIMOL_TEST_OUT, else a temporary directory, and are kept.
 set -uo pipefail
@@ -286,14 +287,18 @@ if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ "${ARIMOL_TEST_PNG:-}" = 1 ]; 
     "$main" \
     >"$out/png.txt" 2>&1
   echo "exit $?" >>"$out/png.txt"
+  # A machine's own golden where it has one: llvmpipe draws one-pixel lines a little differently
+  # on aarch64 (arimol-aarch64.png) than on x86_64 (arimol.png).
+  golden=golden/arimol.png
+  [ -f "$here/golden/arimol-$(uname -m).png" ] && golden=golden/arimol-$(uname -m).png
   if [ -s "$out/arimol.png" ] && grep -q "exit 0" "$out/png.txt"; then
     if [ -z "$PYTHON" ]; then
       skip "$host snapshot --png: no python to compare it with its golden ($out/arimol.png)"
-    elif "$PYTHON" "$here/png_compare.py" "$out/arimol.png" "$here/golden/arimol.png" \
+    elif "$PYTHON" "$here/png_compare.py" "$out/arimol.png" "$here/$golden" \
       >"$out/png-compare.txt" 2>&1; then
-      pass "$host snapshot --png: $(cat "$out/png-compare.txt")"
+      pass "$host snapshot --png: $(cat "$out/png-compare.txt") ($golden)"
     else
-      fail "$host snapshot --png: against tests/arimol/golden/arimol.png" "$out/png-compare.txt"
+      fail "$host snapshot --png: against tests/arimol/$golden" "$out/png-compare.txt"
     fi
   else
     fail "$host snapshot --png: no picture" "$out/png.txt"

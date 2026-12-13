@@ -198,7 +198,12 @@ case "$dry" in
 esac
 
 arimol_output "stem=$stem"
-arimol_output "archive=$archive"
+# On Windows as D:/a/..., which actions/upload-artifact finds and Git Bash's /d/a/... it does not.
+if [ $platform = windows ]; then
+  arimol_output "archive=$(cygpath -m "$archive")"
+else
+  arimol_output "archive=$archive"
+fi
 arimol_output "prefix=$u"
 arimol_output "host=$host"
 arimol_output "libcvc=$libcvc_v"
