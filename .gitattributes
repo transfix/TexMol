@@ -10,3 +10,4 @@ share/arimol/python/**/*.py text eol=lf
 tests/arimol/data/*.rawiv binary
 tests/arimol/data/*.off text eol=lf
 tests/arimol/data/*.pdb text eol=lf
+tests/arimol/data/*.cif text eol=lf

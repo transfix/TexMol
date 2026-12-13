@@ -5,7 +5,8 @@
 #
 #   - a molecule, a volume and a surface open, each the current one of its kind;
 #   - the molecule node draws the current molecule (1GRL's 4,186 atoms), and it is framed;
-#   - rename, save (through the app's encoders) and close, and a closed current dataset's place.
+#   - rename, save (through the app's encoders) and close, and a closed current dataset's place;
+#   - a PDBx/mmCIF entry (1BNA's .cif) opens as a molecule.
 #
 # A test is an action, held to the action lane's step cap: the waits poll cheap keys slowly, and
 # the longer stories are split into tests that run one after another on the same app.
@@ -73,4 +74,14 @@ tests:
     (assert (= (state-get "app.slot.3.shown") "0"))
     ; Closing it puts the first back.
     (arimol-close "d3")
+    (assert (= (state-get "app.current.molecule") "d0"))
+
+  opens_an_mmcif_entry: |
+    ; PDBx/mmCIF (libcvc 4.0.17 reads it): 1BNA opens as a molecule, named by its file. Not made
+    ; current: the first stays the Molecule window's.
+    (arimol-load "data/1bna.cif")
+    (while (= (or (state-get "app.sets.2.kind") "") "") (sleep 0.05))
+    (assert (= (state-get "app.sets.2.slot") "d4") (state-get "app.sets.2.slot"))
+    (assert (= (arimol-kind "d4") "molecule") (arimol-kind "d4"))
+    (assert (= (arimol-name "d4") "1bna") (arimol-name "d4"))
     (assert (= (state-get "app.current.molecule") "d0"))

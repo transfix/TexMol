@@ -117,9 +117,10 @@ key, shown), `arimol.open_dataset(uri)`, `arimol.status(text)`, `arimol.loaded` 
   shell.
 - **Datasets.** Each file the user opens (File > Open, `file_dialog:` and `data-open`) is a dataset
   under the app's prefix, `data.d0`, `data.d1`, ..., never reused: a molecule (`.pdb`, `.ent`,
-  `.pqr`, `.xyzr`), a volume (`.rawiv`, `.mrc`, ...) or a surface (`.off`, `.ply`, ...). The data
-  browser lists them (a `table`: show, name, kind, status, current) with Make current, Rename, Save
-  and Close, the selected one's outputs in a `tree`. Close frees the dataset (`data-close`).
+  PDBx/mmCIF's `.cif` and `.mmcif`, `.pqr`, `.xyzr`), a volume (`.rawiv`, `.mrc`, ...) or a surface
+  (`.off`, `.ply`, ...). The data browser lists them (a `table`: show, name, kind, status, current)
+  with Make current, Rename, Save and Close, the selected one's outputs in a `tree`. Close frees the
+  dataset (`data-close`).
 - **The Protein Data Bank.** File > Search the PDB (and the data browser's button) opens libcvc's
   `mol/rcsb` window: type a PDB ID (`1GRL`) or words (`chaperonin`). An ID is looked up; words
   search the RCSB's archive, kept to entries with a PDB-format file, 25 to a page with each entry's
