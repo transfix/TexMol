@@ -1,10 +1,11 @@
 name: arimol
 
 # arimol's tests (tests/arimol/run.sh), on pull requests and pushes that touch it: the launcher and
-# the recipe's install, the arimol Python package, `ariglx check`, the main window as text, the
-# `arigl test` documents (tests/arimol/*_test.ari: the datasets and every tool on 1GRL), an
-# extension and a program in arimol's context, and the main window against its golden image under
-# Xvfb with Mesa.
+# the recipe's install, the arimol Python package, `ariglx check`, the main window as text (empty,
+# with datasets, with a docking run), the `arigl test` documents (tests/arimol/*_test.ari: the
+# datasets, every tool on 1GRL with the HLS surface, a docking run's poses on 1ACB, every
+# window), an extension and a program in arimol's context, and the main window against its golden
+# image under Xvfb with Mesa.
 #
 # They run ariglx from cvcpkg.org (ci/arimol/install-hosts.sh), as a person installs it, never a
 # libcvc build: arimol is documents over libcvc's component library, and a libcvc feature it needs

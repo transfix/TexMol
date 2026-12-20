@@ -7,7 +7,7 @@ name: arimol-pages
 # A pull request builds and checks the site; a push to master, the daily run and workflow_dispatch
 # deploy it too, from master only (the github-pages environment allows master alone). The daily run
 # picks up a new ariglx-web after a libcvc release. While the newest ariglx-web's libcvc is older
-# than main.ari's meta.min_libcvc (4.0.17: the molecular surface window, transfix/libcvc#1828),
+# than main.ari's meta.min_libcvc (4.0.18: the Docking poses window, transfix/libcvc#1882),
 # pages.sh warns and the deploy job is skipped, leaving whatever is deployed in place.
 #
 # Pages must be set to deploy from GitHub Actions (the repository's Settings > Pages > Source).

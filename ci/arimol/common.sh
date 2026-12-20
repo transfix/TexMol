@@ -1,7 +1,7 @@
 # ci/arimol/common.sh: what ci/arimol's scripts share. Sourced, not run.
 #
 #   arimol_repo                  this repository's root
-#   arimol_min_libcvc            share/arimol/main.ari's meta.min_libcvc (4.0.17)
+#   arimol_min_libcvc            share/arimol/main.ari's meta.min_libcvc (4.0.18)
 #   arimol_lock_version LOCK PKG a cvcpkg lockfile's version of PKG, without +cvc.N (4.0.17)
 #   arimol_at_least HAVE WANT    true when version HAVE >= WANT
 #   arimol_setenv NAME=VALUE...  for the job's later steps ($GITHUB_ENV), else printed as exports

@@ -1,0 +1,82 @@
+# hls_test.ari — Surfaces > HLS surface on 1GRL through arimol (`arigl test`). Not a document of its
+# own: tests/arimol/run.sh appends this `tests:` block to a copy of share/arimol/main.ari, with the
+# fixtures (tests/arimol/data) in data/ beside it, as it does the others. The tests run in order,
+# in one app, each after the one before.
+#
+#   - the HLS surface (libcvc's volume/hls_surface.ari, V4) on the current molecule's atoms: the run
+#     ends, its level-set function is a new volume named for it, not made current, and the hls
+#     node draws it as its isosurface at the run's level (-1.4, TexMol's);
+#   - its job is a row of the Jobs window;
+#   - closing the dataset takes its volume out of the hls node.
+#
+# A test is an action, held to the action lane's step cap, so the waits poll slowly.
+
+tests:
+  hls_surface: |
+    (arimol-load "data/1grl.pdb")
+    (while (!= (state-get "app.current.molecule") "d0") (sleep 0.05))
+    (state-set "tree.hls_surface.open" 1)
+    ; A smaller grid than the default 64^3, for the test's time.
+    (hls-surface-seed "hls_surface")
+    (state-set "hls_surface.params.dim" "32")
+    (state-set "hls_surface.params.iterations" "1")
+    (set taken (or (state-get "app.taken.hl_out") "0"))
+    (hls-surface-run "hls_surface" "molecule" "molecule")
+    (while (= (or (state-get "app.taken.hl_out") "0") taken)
+      (set s (or (state-get "hls_surface.status") ""))
+      (assert (not (string.starts-with s "failed")) s)
+      (sleep 0.25))
+    (assert (string.starts-with (state-get "hls_surface.status") "done")
+            (state-get "hls_surface.status"))
+    (assert (= (state-get "hls_surface.info.source") "atoms") (state-get "hls_surface.info.source"))
+    (assert (= (state-get "hls_surface.info.inputs") "4186") (state-get "hls_surface.info.inputs"))
+    (assert (= (state-get "hls_surface.info.dims") "32 x 32 x 32") (state-get "hls_surface.info.dims"))
+    (assert (< (math.abs (- (float (state-get "hls_surface.info.isovalue")) -1.4)) 1e-9)
+            (state-get "hls_surface.info.isovalue"))
+    ; Its volume: a new dataset named for it, shown, not the current volume.
+    (assert (= (arimol-count) 2) (arimol-count))
+    (set slot (state-get "app.hls.slot"))
+    (assert (= (arimol-name slot) "HLS surface of 1grl") (arimol-name slot))
+    (assert (= (arimol-kind slot) "volume") (arimol-kind slot))
+    (assert (= (arimol-field (arimol-row-of slot) "shown") "1"))
+    (assert (= (state-get "app.current.volume") "") "the HLS surface is not the current volume")
+    (assert (= (state-get "app.view.render") "0"))
+    ; The molecule stays drawn and current.
+    (assert (= (state-get "app.current.molecule") "d0"))
+    (assert (= (state-get "app.view.molecule") "1"))
+    ; No volume is current, so the Current volume combo's options start with a blank line.
+    (while (!= (or (state-get "app.names.volume") "") "\nHLS surface of 1grl") (sleep 0.05))
+
+  draws_its_isosurface: |
+    (while (!= (state-get "app.view.hls") "1") (sleep 0.05))
+    ; hls-surface-show moves the hls node's first isosurface to the run's level, once the renderer
+    ; has seeded its transfer function.
+    (set node "graphics.root.children.hls")
+    (set mark (str-concat "hls_surface.shown." (string.replace node "." "_")))
+    (while (!= (state-get mark) (state-get "hls_surface.stored")) (sleep 0.25))
+    (set m (json-parse (state-get (str-concat node ".transfer_function"))))
+    (set d (get-attr m "domain"))
+    (set at (get-attr (nth (get-attr m "isocontours") 0) "at"))
+    (set level (+ (nth d 0) (* at (- (nth d 1) (nth d 0)))))
+    (set iso (float (state-get "hls_surface.info.isovalue")))
+    (assert (< (math.abs (- level iso)) 1e-6) (str-concat "the surface at " (str level)))
+    ; Hidden from the data browser, the node is too.
+    (set slot (state-get "app.hls.slot"))
+    (state-set (str-concat (arimol-row (arimol-row-of slot)) ".shown") "0")
+    (while (!= (state-get "app.view.hls") "0") (sleep 0.05))
+    (state-set (str-concat (arimol-row (arimol-row-of slot)) ".shown") "1")
+    (while (!= (state-get "app.view.hls") "1") (sleep 0.05))
+
+  a_row_of_the_jobs_window: |
+    (assert (= (state-get "app.jobs.count") "4"))
+    (assert (= (state-get "app.jobs.1.name") "HLS surface"))
+    (assert (= (state-get "app.jobs.1.keys") "hls_surface"))
+    (assert (= (state-get "hls_surface.busy") "0"))
+
+  closing_it: |
+    (set slot (state-get "app.hls.slot"))
+    (arimol-close slot)
+    (assert (= (state-get "app.hls.slot") ""))
+    (assert (not (state-exists "data.hls")) "its volume goes from the hls node")
+    (while (!= (state-get "app.view.hls") "0") (sleep 0.05))
+    (assert (= (arimol-count) 1) (arimol-count))

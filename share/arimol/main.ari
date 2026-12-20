@@ -25,8 +25,15 @@
 # https://search.rcsb.org, https://data.rcsb.org and https://files.rcsb.org, which bin/arimol and
 # the page's config do. A tool's result goes in a new slot too (data-new, then data-put). The data
 # browser lists them, a row each at app.sets.<i>: slot, k (the slot's number), name (its label,
-# which Rename changes), kind (molecule, volume, geometry, other; "" while it loads) and shown.
-# Close takes the dataset away (data-close), and its memory with it.
+# which Rename changes), kind (molecule, volume, geometry, poses, other; "" while it loads) and
+# shown. Close takes the dataset away (data-close), and its memory with it.
+#
+# Docking runs. A docking run's pose table, F2Dock's .out (or the <name>_out.txt its runs write,
+# opened as dock_results), is a dataset of kind poses. The current run is data.poses, as the other
+# kinds' are, and the Docking poses window (libcvc's mol/dock_results.ari, T4) pages through it.
+# The ligand is a molecule dataset of its own choosing (app.current.ligand, held in data.ligand):
+# at first the first molecule that is not the current one, which is the receptor. Show puts the
+# ligand under the picked pose in data.pose, which the `pose` node draws beside the receptor.
 #
 # The current molecule, volume and geometry. Each tool takes the current dataset of its kind as its
 # input: data.molecule is a dataset of the app's own whose molecule is the current one's (data-put
@@ -43,24 +50,29 @@
 # Results. Each tool runs as -start jobs beside the frame, and its component puts each finished
 # result in an output dataset of its own (data.<tool>_out), from on_tick. The app takes each new
 # result from there into a new dataset, named for the tool and its input. A new surface is made the
-# current geometry, so pockets and tunnels and the secondary structures take it next. The Jobs
-# window lists every tool's progress, with Stop.
+# current geometry, so pockets and tunnels and the secondary structures take it next. Surfaces >
+# HLS surface's result, the level-set function of the current molecule's atoms (TexMol's HLS
+# surface, libcvc's volume/hls_surface.ari, V4), is a new volume, not made current: the `hls` node
+# draws the last one as its isosurface, at the level its run found. The Jobs window lists every
+# tool's progress, with Stop.
 #
 # Not here yet (the roadmap's §6.3):
-#   - the HLS surface (TexMol's SES by higher-order level sets), volume/hls_surface.ari with its
-#     atoms input: V4, transfix/libcvc#1816. Its window joins once it is in a libcvc release; the
-#     Surfaces menu shows it, disabled, until then;
 #   - pockets by morphology (mol/pockets, T2), the molecular characteristics and the docking
-#     filters (T3), curvatures and Coulomb colouring (T6), and F2Dock (aridock, F3 and F4).
+#     filters (T3), curvatures and Coulomb colouring (T6);
+#   - docking itself: F2Dock's engine in libcvc as cvc::dock (TEXMOL-F2DOCK-ARISRV-ROADMAP.md
+#     §3.2, F1, F2 and F4), and the input preparation it needs (PQR charges and radii, .quad
+#     generation). Until then arimol shows the poses of a run made elsewhere.
 
 meta:
   name: arimol
-  description: "TexMol as an Ariadne application: open molecules, volumes and surfaces, draw molecules in their styles, and make their surfaces, pockets and tunnels, and secondary structures"
+  description: "TexMol as an Ariadne application: open molecules, volumes and surfaces, draw molecules in their styles, make their surfaces, pockets and tunnels, and secondary structures, and page through a docking run's poses"
   author: cvc
-  # cvc://components/mol/surface.ari (transfix/libcvc#1828, after v4.0.16 was tagged) and
-  # mol/rcsb.ari (transfix/libcvc#1840), and data-new, data-close, the mesh encoder and python:
-  # optional: (transfix/libcvc#1755).
-  min_libcvc: 4.0.17
+  # cvc://components/mol/dock_results.ari, the dock_results decoder and encoder and the mol.dock-*
+  # intrinsics (T4, transfix/libcvc#1882, in v4.0.18); volume/hls_surface.ari and
+  # hls.surface-start (V4, transfix/libcvc#1816, in v4.0.17); before them mol/surface.ari
+  # (transfix/libcvc#1828), mol/rcsb.ari (transfix/libcvc#1840), and data-new, data-close, the mesh
+  # encoder and python: optional: (transfix/libcvc#1755).
+  min_libcvc: 4.0.18
   # Its icon, as the shell's Apps menu and Launcher show it (libcvc's
   # docs/roadmap/ARIADNE_SHELL.md 4.9).
   icons:
@@ -107,8 +119,8 @@ import:
   - cvc://components/mol/molecule_view.ari
   - cvc://components/mol/surface.ari
   - cvc://components/mol/rcsb.ari
-  # The HLS surface joins here once it is in a libcvc release (V4, transfix/libcvc#1816):
-  #   - cvc://components/volume/hls_surface.ari
+  - cvc://components/mol/dock_results.ari
+  - cvc://components/volume/hls_surface.ari
   - cvc://components/mesh/pocket_tunnel.ari
   - cvc://components/mesh/secondary_structures.ari
   - cvc://components/volume/transfer_function.ari
@@ -126,15 +138,20 @@ state:
     sets: { count: 0 }             # the data browser's rows
     next: 0                        # the slots made: data.d0 .. data.d<next-1>
     selected: ""                   # the selected row's slot
-    current: { molecule: "", volume: "", geometry: "" }   # the current dataset of each kind
-    pick: { molecule: "", volume: "", geometry: "" }      # the current ones' names (the combos)
-    names: { molecule: "", volume: "", geometry: "" }     # each kind's names, a line each
-    view: { render: 0, molecule: 0 }   # the main view: the current volume, the current molecule
+    # The current dataset of each kind, and the docking run's ligand (a molecule's slot); their
+    # names (the combos).
+    current: { molecule: "", volume: "", geometry: "", poses: "", ligand: "" }
+    pick: { molecule: "", volume: "", geometry: "", poses: "", ligand: "" }
+    names: { molecule: "", volume: "", geometry: "", poses: "" }  # each kind's names, a line each
+    # The main view: the current volume, the current molecule, the ligand under the shown pose, the
+    # last HLS surface.
+    view: { render: 0, molecule: 0, pose: 0, hls: 0 }
+    hls: { slot: "" }              # the last HLS surface's dataset, the one the hls node draws
     framed: ""                     # the current molecule's bounds the camera last framed
     reframe: 0                     # 1: frame the current molecule once its view is built
     status: >-
-      File > Open... reads a molecule (.pdb, .cif, .pqr, .xyzr), a volume or a surface; File >
-      Search the PDB... fetches an entry.
+      File > Open... reads a molecule (.pdb, .cif, .pqr, .xyzr), a volume, a surface or a docking
+      run (.out); File > Search the PDB... fetches an entry.
     ui:
       open: 0                      # the file dialog shows while this is true
       file: ""                     # the picked file's handle
@@ -150,17 +167,20 @@ state:
     # The Jobs window's rows: each tool's job keys (job_keys: busy, stoppable, status, progress,
     # phase, pid) and, for a node's work, the request key that stops it.
     jobs:
-      count: 3
+      count: 4
       "0": { name: Molecular surface, keys: mol_surface, request: "" }
-      "1": { name: Pockets and tunnels, keys: pocket_tunnel, request: "" }
-      "2": { name: Secondary structures, keys: secondary_structures, request: "" }
+      "1": { name: HLS surface, keys: hls_surface, request: "" }
+      "2": { name: Pockets and tunnels, keys: pocket_tunnel, request: "" }
+      "3": { name: Secondary structures, keys: secondary_structures, request: "" }
   # The windows that start closed (a window's open state is tree.<id>.open, libcvc's docs/ARIADNE.md §5.9).
   tree:
     molecule_view: { open: 0 }
     mol_surface: { open: 0 }
+    hls_surface: { open: 0 }
     pdb_search: { open: 0 }
     pocket_tunnel: { open: 0 }
     secondary_structures: { open: 0 }
+    dock_results: { open: 0 }
     transfer_function: { open: 0 }
     volren_controls: { open: 0 }
     viewer_settings: { open: 0 }
@@ -177,6 +197,8 @@ init: |
   ; The tools' output datasets: each component's step puts its results in its own, and
   ; arimol-take-results takes each new one into a dataset of its own.
   (for out (arimol-outs) (arimol-fresh-out out))
+  ; The ligand under the shown pose: the Docking poses window puts it here, the pose node draws it.
+  (data-new "pose")
   ; The datasets named on the command line (argv), each into a slot of its own; a page names them
   ; in its config's args.
   (if (state-exists "argv")
@@ -184,13 +206,17 @@ init: |
 
 on_tick: |
   (mol-surface-step "mol_surface" "su_out")
+  (hls-surface-step "hls_surface" "hl_out")
   (pocket-tunnel-step "pocket_tunnel" "pt_out")
   (secondary-structures-step "secondary_structures" "ss_out")
   (processes-step "processes")
   (state-inspector-step "state_inspector")
   (exec-console-step "exec_console")
+  ; No dock-results-step: the Docking poses window's page is filled when a run is made current
+  ; (arimol-make-current says why).
   (arimol-take-pdb)
   (arimol-tick)
+  (hls-surface-show "hls_surface" "hls")
 
 functions: |
   ; ---- the data browser's rows: app.sets.<i>.{slot, k, name, kind, shown} ----------------------
@@ -246,36 +272,46 @@ functions: |
     (state-set "app.sets.count" (str (+ i 1)))
     (state-set "app.selected" (str-concat "d" k))
     (str-concat "d" k))
-  ; A dataset's kind, from what its decoder wrote.
+  ; A dataset's kind, from what its decoder wrote: a docking run's table is its poses.
   (defun arimol-kind-of (slot)
     (set d (str-concat "data." slot "."))
     (if (state-exists (str-concat d "molecule")) "molecule"
         (if (state-exists (str-concat d "volume")) "volume"
-            (if (state-exists (str-concat d "geometry")) "geometry" "other"))))
+            (if (state-exists (str-concat d "geometry")) "geometry"
+                (if (state-exists (str-concat d "poses")) "poses" "other")))))
   ; The kinds a dataset can be the current one of; each is also the output its data is in.
-  (defun arimol-kinds () (list "molecule" "volume" "geometry"))
+  (defun arimol-kinds () (list "molecule" "volume" "geometry" "poses"))
   (defun arimol-current-kind (kind)
-    (or (= kind "molecule") (= kind "volume") (= kind "geometry")))
+    (or (= kind "molecule") (= kind "volume") (= kind "geometry") (= kind "poses")))
+  ; What the status line calls a kind: a poses dataset is a docking run.
+  (defun arimol-kind-label (kind) (if (= kind "poses") "docking run" kind))
   (defun arimol-status (text) (state-set "app.status" text))
   (defun arimol-alert (text)
     (state-set "app.ui.alert_text" text)
     (state-set "app.ui.alert" #t))
 
   ; ---- opening ----------------------------------------------------------------------------------
+  ; The decoder a file's name does not name itself: F2Dock's runs write <name>_out.txt, a docking
+  ; run's table (dock_results; a .out is one by its extension). "" for the rest, which go by name.
+  (defun arimol-as-of (name)
+    (if (string.ends-with (string.lower name) "_out.txt") "dock_results" ""))
   ; File > Open: the file the user picked (its handle, from the file dialog), into a new slot. Its
   ; kind is known once it is read (arimol-tick).
   (defun arimol-open (h)
     (if (or (is-null h) (= h "")) #f
         (begin
           (set k (arimol-new-slot))
-          (data-open (str-concat "d" k) h)
-          (arimol-status (str-concat "Opening " (get-attr (file-info h) "name") "..."))
-          (arimol-add-row k (arimol-stem (get-attr (file-info h) "name")) "" "1"))))
+          (set name (get-attr (file-info h) "name"))
+          (set as (arimol-as-of name))
+          (if (= as "") (data-open (str-concat "d" k) h) (data-open (str-concat "d" k) h as))
+          (arimol-status (str-concat "Opening " name "..."))
+          (arimol-add-row k (arimol-stem name) "" "1"))))
   ; A file or URI, into a new slot: a script's or a test's way in (the app's own data, never a
   ; component's). A relative path is the document's directory's (data-load).
   (defun arimol-load (uri)
     (set k (arimol-new-slot))
-    (data-load (str-concat "d" k) uri)
+    (set as (arimol-as-of uri))
+    (if (= as "") (data-load (str-concat "d" k) uri) (data-load (str-concat "d" k) uri as))
     (arimol-add-row k (arimol-stem uri) "" "1"))
   ; File > Search the PDB: the entry the RCSB window opened last (app.pdb.open.n went up), into a
   ; new slot named by its ID (1GRL from .../1GRL.pdb). The window loads nothing itself (its data
@@ -291,9 +327,10 @@ functions: |
             (str-concat "Opening " (state-get "app.pdb.open.id") " from the PDB...")))))
 
   ; ---- the current dataset of each kind ---------------------------------------------------------
-  ; SLOT made the current dataset of its kind: data.<kind> (molecule, volume or geometry), a
+  ; SLOT made the current dataset of its kind: data.<kind> (molecule, volume, geometry or poses), a
   ; dataset of the app's own, holds the very data SLOT holds, and the tools of that kind view it. A
-  ; molecule is framed once its view is built.
+  ; molecule is framed once its view is built; a docking run opens the Docking poses window, and
+  ; the pose shown from the last run is put away.
   (defun arimol-make-current (slot)
     (set kind (arimol-kind slot))
     (if (arimol-current-kind kind)
@@ -303,19 +340,93 @@ functions: |
           (state-set (str-concat "app.current." kind) slot)
           (state-set (str-concat "app.pick." kind) (arimol-name slot))
           (if (= kind "molecule") (state-set "app.reframe" "1") #f)
-          (arimol-status (str-concat (arimol-name slot) " is the current " kind)))
+          ; The Docking poses window's page is filled here, from the first pose, and not by
+          ; dock-results-step from on_tick. The step notices a new table by the item's value,
+          ; which is the pose count in a decoded dataset (data.d2.poses: "54") but "poses" in one
+          ; filled by data-put, as data.poses is: with the step, libcvc 4.0.18 to 4.0.21 refill the
+          ; page every frame, which undoes Next and overwrites Show's status line.
+          (if (= kind "poses")
+              (begin
+                (state-set "app.view.pose" "0")
+                (state-set "dock_results.start" "0")
+                (dock-results-page "dock_results" "poses")
+                (state-set "tree.dock_results.open" 1))
+              #f)
+          (arimol-status (str-concat (arimol-name slot) " is the current "
+                                     (arimol-kind-label kind))))
         (arimol-status (str-concat (arimol-name slot) " is a " kind ": no tool takes it"))))
-  ; No current dataset of KIND (its last one closed): the tools' input goes.
+  ; No current dataset of KIND (its last one closed): the tools' input goes. With the last docking
+  ; run goes the Docking poses window's page (its keys, mol/dock_results.ari's) and the pose shown.
   (defun arimol-clear-current (kind)
     (data-close kind)
     (state-set (str-concat "app.current." kind) "")
-    (state-set (str-concat "app.pick." kind) ""))
+    (state-set (str-concat "app.pick." kind) "")
+    (if (= kind "poses")
+        (begin
+          (state-set-tree "dock_results.poses" (list))
+          (state-set "dock_results.count" "0")
+          (state-set "dock_results.selected" "")
+          (state-set "dock_results.source" "")
+          (state-set "dock_results.status" "No docking run is open: File > Open... a .out")
+          (state-set "app.view.pose" "0"))
+        #f))
   ; The first dataset of KIND, made current; #f when there is none.
   (defun arimol-adopt-first (kind)
     (set slot "")
     (for i (range (arimol-count))
       (if (and (= slot "") (= (arimol-field i "kind") kind)) (set slot (arimol-field i "slot")) #f))
     (if (= slot "") #f (begin (arimol-make-current slot) #t)))
+  ; ---- the docking run's ligand -----------------------------------------------------------------
+  ; SLOT, a molecule, is the ligand the Docking poses window puts under a pose: data.ligand holds
+  ; its very molecule (data-put, no copy), as data.molecule holds the current one's. The pose shown
+  ; was another ligand's, so it is put away.
+  (defun arimol-set-ligand (slot)
+    (if (!= (arimol-kind slot) "molecule")
+        (arimol-status (str-concat (arimol-name slot) " is not a molecule: it cannot be docked"))
+        (begin
+          (if (state-exists "data.ligand") #f (data-new "ligand"))
+          (data-put "ligand" "molecule" (state-data-get (str-concat "data." slot ".molecule")))
+          (state-set "app.current.ligand" slot)
+          (state-set "app.pick.ligand" (arimol-name slot))
+          (state-set "app.view.pose" "0")
+          (arimol-status (str-concat (arimol-name slot) " is the docked ligand")))))
+  (defun arimol-clear-ligand ()
+    (data-close "ligand")
+    (state-set "app.current.ligand" "")
+    (state-set "app.pick.ligand" "")
+    (state-set "app.view.pose" "0"))
+  ; With a docking run current and no ligand: the first molecule that is not the current one (the
+  ; receptor) is the ligand. #f when there is none yet.
+  (defun arimol-adopt-ligand ()
+    (set slot "")
+    (set receptor (or (state-get "app.current.molecule") ""))
+    (for i (range (arimol-count))
+      (if (and (= slot "") (= (arimol-field i "kind") "molecule")
+               (!= (arimol-field i "slot") receptor))
+          (set slot (arimol-field i "slot"))
+          #f))
+    (if (= slot "") #f (begin (arimol-set-ligand slot) #t)))
+  ; The Docked ligand combo picked a name: that molecule is the ligand.
+  (defun arimol-pick-ligand ()
+    (set name (state-get "app.pick.ligand"))
+    (for i (range (arimol-count))
+      (if (and (= (arimol-field i "name") name) (= (arimol-field i "kind") "molecule")
+               (!= (arimol-field i "slot") (state-get "app.current.ligand")))
+          (arimol-set-ligand (arimol-field i "slot"))
+          #f)))
+  ; Each frame: a ligand adopted while a docking run is current, and the posed ligand drawn once the
+  ; window has shown a pose (dock_results.shown.n went up).
+  (defun arimol-dock-tick ()
+    (if (and (!= (or (state-get "app.current.poses") "") "")
+             (= (or (state-get "app.current.ligand") "") ""))
+        (arimol-adopt-ligand)
+        #f)
+    (set n (or (state-get "dock_results.shown.n") ""))
+    (if (= n (or (state-get "app.pose.seen") "")) #f
+        (begin
+          (state-set "app.pose.seen" n)
+          (if (= (or (state-get "app.current.poses") "") "") #f (state-set "app.view.pose" "1")))))
+
   ; A combo picked a name: that dataset made current.
   (defun arimol-pick (kind)
     (set name (state-get (str-concat "app.pick." kind)))
@@ -325,7 +436,9 @@ functions: |
           (arimol-make-current (arimol-field i "slot"))
           #f)))
   ; app.names.<kind>: the names of the datasets of each kind, a line each, for the combos' options
-  ; (the read lane that draws them has no functions of the document's, ARIADNE.md §6.6).
+  ; (the read lane that draws them has no functions of the document's, ARIADNE.md §6.6). While
+  ; none of a kind is current (an HLS surface's volume, which is not made current), a blank line
+  ; comes first, so its combo shows none rather than its first name.
   (defun arimol-refresh-names ()
     (for kind (arimol-kinds)
       (set names "")
@@ -334,6 +447,9 @@ functions: |
             (set names (if (= names "") (arimol-field i "name")
                            (str-concat names "\n" (arimol-field i "name"))))
             #f))
+      (if (and (!= names "") (= (or (state-get (str-concat "app.current." kind)) "") ""))
+          (set names (str-concat "\n" names))
+          #f)
       (if (!= (or (state-get (str-concat "app.names." kind)) "") names)
           (state-set (str-concat "app.names." kind) names)
           #f)))
@@ -363,6 +479,9 @@ functions: |
           (state-set (str-concat (arimol-row i) ".name") (arimol-unique name))
           (if (= (state-get (str-concat "app.current." kind)) slot)
               (state-set (str-concat "app.pick." kind) (arimol-field i "name"))
+              #f)
+          (if (= (state-get "app.current.ligand") slot)
+              (state-set "app.pick.ligand" (arimol-field i "name"))
               #f))))
   ; The file name Save starts from: the dataset's name and its kind's extension.
   (defun arimol-save-name (slot)
@@ -370,7 +489,8 @@ functions: |
     (str-concat (arimol-name slot)
                 (if (= kind "molecule") ".pdb"
                     (if (= kind "volume") ".rawiv"
-                        (if (= kind "geometry") ".off" "")))))
+                        (if (= kind "geometry") ".off"
+                            (if (= kind "poses") ".out" ""))))))
   ; Save SLOT's data as FILE, through the app's encoders: a name alone is the app's directory's, a
   ; whole path anywhere; a browser page downloads it.
   (defun arimol-save (slot file)
@@ -405,15 +525,20 @@ functions: |
           (if (= (state-get (str-concat "app.current." kind)) slot)
               (begin (arimol-clear-current kind) (arimol-adopt-first kind))
               #f)
+          (if (= (state-get "app.current.ligand") slot) (arimol-clear-ligand) #f)
+          (if (= (state-get "app.hls.slot") slot)
+              (begin (data-close "hls") (state-set "app.hls.slot" ""))
+              #f)
           (arimol-status (str-concat "Closed " name)))))
 
   ; ---- results ----------------------------------------------------------------------------------
-  (defun arimol-outs () (list "su_out" "pt_out" "ss_out"))
+  (defun arimol-outs () (list "su_out" "hl_out" "pt_out" "ss_out"))
   ; Each output the tools put in their output datasets: (out item kind label from), from the kind
   ; of input the tool took (the current one's name ends the label).
   (defun arimol-outputs ()
     (list (list "su_out" "surface" "geometry" "surface of" "molecule")
           (list "su_out" "field" "volume" "field of" "molecule")
+          (list "hl_out" "hls" "volume" "HLS surface of" "molecule")
           (list "pt_out" "pockets" "geometry" "pockets of" "geometry")
           (list "ss_out" "helices" "geometry" "helices of" "geometry")
           (list "ss_out" "sheets" "geometry" "sheets of" "geometry")
@@ -425,7 +550,8 @@ functions: |
     (state-set (str-concat "app.seen." out) (state-get (str-concat "data." out ".rev"))))
   ; V, a tool's result of KIND, as a new dataset named LABEL and the input's name. A new surface is
   ; made the current geometry; a field is drawn only when asked for (and is the current volume
-  ; when there is none).
+  ; when there is none). An HLS surface's volume is not made current: it goes in data.hls too,
+  ; which the hls node draws as its isosurface.
   (defun arimol-add-result (kind label from v)
     (set input (state-get (str-concat "app.current." from)))
     (set name (if (= (or input "") "") label (str-concat label " " (arimol-name input))))
@@ -434,9 +560,14 @@ functions: |
     (data-new slot)
     (data-put slot kind v)
     (arimol-add-row k name kind (if (= label "field of") "0" "1"))
-    (if (or (= label "surface of") (= (or (state-get (str-concat "app.current." kind)) "") ""))
-        (arimol-make-current slot)
-        #f)
+    (if (= label "HLS surface of")
+        (begin
+          (if (state-exists "data.hls") #f (data-new "hls"))
+          (data-put "hls" "volume" v)
+          (state-set "app.hls.slot" slot))
+        (if (or (= label "surface of") (= (or (state-get (str-concat "app.current." kind)) "") ""))
+            (arimol-make-current slot)
+            #f))
     (arimol-status (str-concat "New dataset: " (arimol-name slot)))
     slot)
   ; Each output dataset whose rev moved since it was taken: its outputs as new datasets, then it
@@ -470,7 +601,8 @@ functions: |
                 (begin
                   (set kind (arimol-kind-of slot))
                   (state-set (str-concat (arimol-row i) ".kind") kind)
-                  (arimol-status (str-concat "Opened " (arimol-field i "name") ", a " kind))
+                  (arimol-status (str-concat "Opened " (arimol-field i "name") ", a "
+                                             (arimol-kind-label kind)))
                   (if (and (arimol-current-kind kind)
                            (= (or (state-get (str-concat "app.current." kind)) "") ""))
                       (arimol-make-current slot)
@@ -484,18 +616,26 @@ functions: |
                     #f)))
           #f))
     (arimol-take-results)
+    (arimol-dock-tick)
     ; The main view: each slot's node follows its row's Show, but the current molecule is drawn by
-    ; the Molecule window's node (app.view.molecule), and the current volume by the raycast.
+    ; the Molecule window's node (app.view.molecule), the current volume by the raycast, the
+    ; docked ligand, while a pose is shown, by the pose node, under that pose, and the last HLS
+    ; surface by the hls node, as its isosurface.
     (set curmol (or (state-get "app.current.molecule") ""))
+    (set posed (if (= (state-get "app.view.pose") "1") (or (state-get "app.current.ligand") "") ""))
     (for i (range (arimol-count))
       (set key (str-concat "app.slot." (arimol-field i "k") ".shown"))
-      (set want (if (= (arimol-field i "slot") curmol) "0" (arimol-field i "shown")))
+      (set s (arimol-field i "slot"))
+      (set want (if (or (= s curmol) (= s posed)) "0" (arimol-field i "shown")))
       (if (!= (state-get key) want) (state-set key want) #f))
     (set show (if (= curmol "") "0" (arimol-field (arimol-row-of curmol) "shown")))
     (if (!= (state-get "app.view.molecule") show) (state-set "app.view.molecule" show) #f)
     (set cur (or (state-get "app.current.volume") ""))
     (set show (if (= cur "") "0" (arimol-field (arimol-row-of cur) "shown")))
     (if (!= (state-get "app.view.render") show) (state-set "app.view.render" show) #f)
+    (set hls (or (state-get "app.hls.slot") ""))
+    (set show (if (= hls "") "0" (arimol-field (arimol-row-of hls) "shown")))
+    (if (!= (state-get "app.view.hls") show) (state-set "app.view.hls" show) #f)
     (arimol-reframe)
     (arimol-refresh-names)
     (arimol-outputs-refresh))
@@ -527,7 +667,10 @@ functions: |
           (state-set "app.outputs_of" at)
           (state-delete "app.outputs")
           (if (= slot "") #f
-              (for c (state-children (str-concat "data." slot))
+              (for path (state-children (str-concat "data." slot))
+                ; state-children gives each child's whole path (data.d0.status): its last part.
+                (set parts (string.split path "."))
+                (set c (nth parts (- (length parts) 1)))
                 (set v (str-concat (or (state-get (str-concat "data." slot "." c)) "")))
                 (if (> (string.length v) 60) (set v (str-concat (string.substring v 0 57) "...")) #f)
                 (state-set (str-concat "app.outputs." c ".name") (str-concat c ": " v)))))))
@@ -593,11 +736,9 @@ menubar:
     items:
       - menu_item: Molecular surface
         bind: tree.mol_surface.open
-      # V4 (transfix/libcvc#1816): volume/hls_surface.ari with its atoms input, once it is in a
-      # libcvc release. Shown, disabled, until then.
-      - menu_item: HLS surface (needs libcvc's HLS port)
-        enabled_when: "#f"
-        on: (arimol-status "The HLS surface comes with libcvc's HLS port (V4).")
+      # TexMol's HLS surface: libcvc's volume/hls_surface.ari (V4) on the current molecule's atoms.
+      - menu_item: HLS surface
+        bind: tree.hls_surface.open
   - menu: Tools
     items:
       - menu_item: Pockets and tunnels
@@ -607,6 +748,17 @@ menubar:
       - separator
       - menu_item: Histogram and transfer function
         bind: tree.transfer_function.open
+  - menu: Docking
+    items:
+      # libcvc's mol/dock_results.ari (T4): a docking run's poses (File > Open... a .out or an
+      # F2Dock <name>_out.txt), and the ligand under the one picked.
+      - menu_item: Docking poses
+        bind: tree.dock_results.open
+      # F2Dock's engine in libcvc (cvc::dock, TEXMOL-F2DOCK-ARISRV-ROADMAP.md §3.2's F4). Shown,
+      # disabled, until it is in a libcvc release.
+      - menu_item: Dock two structures (needs libcvc's cvc::dock)
+        enabled_when: "#f"
+        on: (arimol-status "Docking comes with F2Dock's engine in libcvc (cvc::dock, F4).")
 
 # Help is the shell's (ARIADNE_SHELL.md 4.7, SH19): mounted, About joins its Help menu under the
 # app's name; alone, it is the app's own Help menu, after the others.
@@ -619,8 +771,9 @@ contributes:
 windows:
   # ---- dialogs -------------------------------------------------------------------------------------
   - file_dialog: Open a dataset
+    # .out and .txt: a docking run's table (F2Dock's runs write <name>_out.txt).
     accept: [.pdb, .ent, .pdb1, .cif, .mmcif, .pqr, .xyzr, .rawiv, .rawv, .mrc, .map, .vtk, .off,
-             .ply, .raw, .rawn, .obj, .stl]
+             .ply, .raw, .rawn, .obj, .stl, .out, .txt]
     show: app.ui.open
     bind: app.ui.file
     on: (arimol-open (state-get "app.ui.file"))
@@ -671,7 +824,7 @@ windows:
         cells:
           - checkbox: ""
             bind: app.sets.{i}.shown
-            tooltip: "draw it in the main view (a volume: when it is the current one)"
+            tooltip: "draw it in the main view (a volume: when it is the current one; the last HLS surface: its isosurface)"
           - text: ""
             bind: app.sets.{i}.name
           - text: ""
@@ -729,6 +882,18 @@ windows:
         visible_when: (!= (or (state-get "app.names.geometry") "") "")
         on: (arimol-pick "geometry")
         tooltip: "the surface the tools take: pockets and tunnels, secondary structures"
+      - combo: Current docking run
+        bind: app.pick.poses
+        options: (string.split (state-get "app.names.poses") "\n")
+        visible_when: (!= (or (state-get "app.names.poses") "") "")
+        on: (arimol-pick "poses")
+        tooltip: "the run the Docking poses window shows; the current molecule is its receptor"
+      - combo: Docked ligand
+        bind: app.pick.ligand
+        options: (string.split (state-get "app.names.molecule") "\n")
+        visible_when: (!= (or (state-get "app.current.poses") "") "")
+        on: (arimol-pick-ligand)
+        tooltip: "the molecule the Docking poses window puts under the pose it shows"
       - separator
       # What the selected dataset holds, as the store has it: its outputs, status, rev, uri, ...
       # (arimol-outputs-refresh keeps app.outputs at the selected one's).
@@ -761,9 +926,19 @@ windows:
     args: { job: app.pdb, data: "", title: Search the PDB, id: pdb_search }
     pos: [440, 90]
     closable: true
-  # V4's HLS surface joins here once it is in a libcvc release (transfix/libcvc#1816):
-  #   - include: hls_surface
-  #     args: { source: molecule, item: molecule, result: hl_out, job: hls_surface, title: HLS surface, id: hls_surface }
+  # TexMol's HLS surface (libcvc's volume/hls_surface.ari, V4): the current molecule's atoms, each
+  # at its radius; each run's level-set function is a new volume (arimol-add-result).
+  - include: hls_surface
+    args: { source: molecule, item: molecule, result: hl_out, job: hls_surface, title: HLS surface, id: hls_surface }
+    pos: [440, 60]
+    size: [370, 520]
+    closable: true
+  # A docking run's poses (data.poses, the current run), and the ligand (data.ligand) under the one
+  # picked, in data.pose, which the pose node draws beside the receptor, the current molecule.
+  - include: dock_results
+    args: { job: dock_results, data: poses, ligand: ligand, result: pose, title: Docking poses, id: dock_results }
+    pos: [440, 60]
+    closable: true
 
   # ---- surfaces -----------------------------------------------------------------------------------
   - include: pocket_tunnel
@@ -883,6 +1058,15 @@ scene:
       color_by: element
       visible: app.slot.{i}.shown
       tags: [molecules]
+    # The docked ligand under the pose the Docking poses window showed last (data.pose), beside the
+    # receptor (the current molecule); the ligand's own node is hidden meanwhile.
+    - node: pose
+      type: molecule
+      source: { data: pose, item: molecule }
+      style: ball_and_stick
+      color_by: element
+      visible: app.view.pose
+      tags: [molecules]
     # Each geometry dataset, a node per slot, drawn while its row is shown.
     - node: set_{i}
       repeat: app.next
@@ -900,6 +1084,23 @@ scene:
           - { color: [1.0, 1.0, 1.0], direction: [-0.4, -0.3, -0.85] }
       visible: app.view.render
       tags: [render]
+    # The last HLS surface (Surfaces > HLS surface): its volume's isosurface (data.hls), at the
+    # level its run found (hls-surface-show moves it there; -1.4, TexMol's, until the first run),
+    # drawn while its dataset is shown. For atoms the field is near the signed distance in Å to the
+    # atoms' spheres grown by the probe, larger outside: a distance field (ambient occlusion).
+    - node: hls
+      type: volren
+      source: { data: hls, item: volume }
+      visible: app.view.hls
+      tags: [datasets]
+      volren:
+        distance_field: true
+        ambient: 0.3
+        steps: 384
+        isosurfaces:
+          - { value: -1.4, color: [0.85, 0.82, 0.88], opacity: 1.0, shininess: 40 }
+        lights:
+          - { color: [1.0, 1.0, 1.0], direction: [-0.35, -0.55, 0.75] }
   lights:
     - rig: three_point
       key: { intensity: 1.4, azimuth: -38, elevation: 52 }

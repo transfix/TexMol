@@ -13,10 +13,10 @@ recipe:
     arimol, TexMol as an Ariadne application: open molecules (.pdb, .pqr, .xyzr), volumes and
     surfaces, browse them as datasets, draw molecules in their styles (ball and stick, space
     filling, sticks, cartoon), and run TexMol's tools on them (molecular surfaces with their area
-    and volume, pockets and tunnels, secondary structures), each a window from libcvc's component
-    library. Documents only, run in ariglx (arigl with an embedded Python), so Python extensions
-    and Python programs work in its context. `arimol` starts it; `arimol --no-python` runs it in
-    the stock arigl.
+    and volume, the HLS surface, pockets and tunnels, secondary structures, a docking run's poses),
+    each a window from libcvc's component library. Documents only, run in ariglx (arigl with an
+    embedded Python), so Python extensions and Python programs work in its context. `arimol`
+    starts it; `arimol --no-python` runs it in the stock arigl.
 
 # Documents, a small Python package and two launcher scripts, nothing compiled:
 # share/arimol/main.ari and its icons, share/arimol/python/arimol (the extensions' and programs'
@@ -32,12 +32,13 @@ patches: []
 depends:
   build: []
   runtime:
-    # The main document's meta.min_libcvc: cvc://components/mol/surface.ari
-    # (transfix/libcvc#1828, after v4.0.16), and data-new, data-close, the mesh encoder and
+    # The main document's meta.min_libcvc: cvc://components/mol/dock_results.ari
+    # (transfix/libcvc#1882, in v4.0.18), volume/hls_surface.ari (transfix/libcvc#1816),
+    # mol/surface.ari (transfix/libcvc#1828), and data-new, data-close, the mesh encoder and
     # python: optional: (transfix/libcvc#1755). ariglx brings python312, numpy and pycvc into the
     # prefix.
     - name: ariglx
-      version: ">=4.0.17"
+      version: ">=4.0.18"
   host_tools: []
 
 build:
