@@ -201,6 +201,26 @@ echo "exit $?" >>"$out/check.txt"
 check "$host check: it loads" "$out/check.txt" "exit 0"
 check_not "$host check: with no warning" "$out/check.txt" "warning"
 
+# arimol's library (share/arimol/arimol.ari) in a document other than main.ari, as FoldHub uses it:
+# tests/arimol/compose.ari, beside a copy of share/arimol, imports it and includes its units. Not
+# under coverage (CVC_ARI_COVERAGE unset): these copies are outside the checkout, and its tests in
+# section 5 cover the same lines.
+cdir=$work/compose
+mkdir -p "$cdir"
+cp -R "$share/." "$cdir/"
+cp "$here/compose.ari" "$cdir/"
+env -u CVC_ARI_COVERAGE "$ARIGL" check "$cdir/compose.ari" >"$out/check-compose.txt" 2>&1
+echo "exit $?" >>"$out/check-compose.txt"
+check "$host check: arimol.ari in another document loads" "$out/check-compose.txt" "exit 0"
+check_not "$host check: arimol.ari in another document, with no warning" \
+  "$out/check-compose.txt" "warning"
+env -u CVC_ARI_COVERAGE "$ARIGL" snapshot --terminal --frames 60 --width 120 --height 40 \
+  "$cdir/compose.ari" \
+  >"$out/terminal-compose.txt" 2>&1
+echo "exit $?" >>"$out/terminal-compose.txt"
+check "$host snapshot --terminal: arimol.ari's menus and data browser in another document" \
+  "$out/terminal-compose.txt" File Tools Docking Datasets Open... Outputs "exit 0"
+
 # --- 4. snapshot --terminal ---------------------------------------------------------------------
 "$ARIGL" snapshot --terminal --frames 60 --width 120 --height 40 "${net[@]}" "$main" \
   >"$out/terminal.txt" 2>&1
@@ -248,6 +268,9 @@ if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ "${ARIMOL_TEST_GL:-}" = 1 ]; t
     { cat "$main"; printf '\n'; cat "$t"; } >"$doc"
     docs+=("$doc")
   done
+  # compose.ari is a document of its own (arimol.ari imported, its units included), with its tests.
+  cp "$here/compose.ari" "$tdir/"
+  docs+=("$tdir/compose.ari")
   "$ARIGL" test --timeout 600 "${net[@]}" "${docs[@]}" >"$out/test.txt" 2>&1
   echo "exit $?" >>"$out/test.txt"
   for doc in "${docs[@]}"; do

@@ -4,7 +4,8 @@
 application: open molecules, volumes and surfaces, browse them as datasets, draw molecules in their
 styles, make their surfaces (the SES, a blur's, the HLS surface), pockets and tunnels, and secondary
 structures, and page through a docking run's poses. It is documents
-and a small Python package: `share/arimol/main.ari`, its icons and `share/arimol/python/arimol`.
+and a small Python package: `share/arimol/main.ari`, its library `share/arimol/arimol.ari`, its
+icons and `share/arimol/python/arimol`.
 Every node type, job and verb it uses is libcvc's, and every tool window is a component of
 libcvc's library. It runs in `ariglx` (arigl with an embedded Python), so Python extensions and
 Python programs work in its context. The stock `arigl` runs it too, without the Python.
@@ -112,6 +113,38 @@ The package's helpers: `arimol.host()`, `arimol.datasets()` (the data browser's 
 key, shown), `arimol.open_dataset(uri)`, `arimol.status(text)`, `arimol.loaded` and
 `arimol.failed` (the extensions), `arimol.DOCUMENT`.
 
+## In another document
+
+`share/arimol/arimol.ari` is arimol's library: its functions (`arimol-*`), its own windows (the data
+browser, the dataset dialogs, Jobs) and its menus, as units. `main.ari` imports it and includes
+them. Another document can do the same, as FoldHub does with aridock's library beside it:
+
+```yaml
+import:
+  - arimol.ari                     # beside the document; or ../arimol/arimol.ari from share/<app>
+init: (arimol-init)
+on_tick: |
+  (arimol-take-pdb)
+  (arimol-tick)
+menubar:
+  - include: arimol_file_menu
+  - include: arimol_tools_menu
+    slots: { more: [ { menu_item: My tool, bind: tree.my_tool.open } ] }
+windows:
+  - include: arimol_data_browser
+    args: { id: datasets, title: Datasets }
+```
+
+- **The includer seeds the keys the library reads.** An import brings units and functions, not
+  `state:`, `init:`, `on_tick:` or `scene:`. `main.ari`'s `state:` block lists them, and
+  `tests/arimol/compose.ari` seeds the least it needs.
+- **The rest is `main.ari`'s to copy as needed:** the components the menus open, the tools' steps
+  in `on_tick:` and the scene nodes.
+- **The library's header lists its units, args and functions.**
+- **What arimol and aridock share** (the datasets, the current one of each kind, the receptor, the
+  ligand, the poses and docking jobs) is libcvc's
+  [`docs/roadmap/MOL-APPS-CONTRACT.md`](https://github.com/transfix/libcvc/blob/master/docs/roadmap/MOL-APPS-CONTRACT.md).
+
 ## What it does
 
 - **Menus.** File (Open, Save, Close, Quit), View (the data browser, the Molecule window, the
@@ -175,7 +208,9 @@ with `ci/arimol/install-hosts.sh`):
 - the launcher, from the checkout and from a prefix the recipe's `build.sh` installed into;
 - the `arimol` package against a stand-in host (`tests/arimol/test_arimol_package.py`, no
   Ariadne host needed);
-- `ariglx check`: it loads with no warning;
+- `ariglx check`: it loads with no warning, and so does `tests/arimol/compose.ari`, a document
+  that imports `arimol.ari` and includes its units (its terminal snapshot shows arimol's menus and
+  data browser, and its tests run with the others);
 - `ariglx snapshot --terminal`: the menu bar and the data browser as text, empty, with a molecule,
   a volume and a surface open, and with a docking run, its receptor and its ligand;
 - `ariglx test`: the datasets (`tests/arimol/datasets_test.ari`), an entry the PDB window opened
