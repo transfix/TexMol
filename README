@@ -26,6 +26,11 @@ parity. It has a recipe (recipes/arimol) and tests (tests/arimol,
 .github/workflows/arimol.yml) of its own, and needs none of the
 build that INSTALL describes.
 
+arimol also runs in a web browser, with nothing to install:
+https://transfix.github.io/TexMol/ is arimol in ariglx-web on this
+repository's GitHub Pages, deployed from master by
+.github/workflows/arimol-pages.yml.
+
 
 License
 -------
