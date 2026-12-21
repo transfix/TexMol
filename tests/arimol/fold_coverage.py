@@ -7,16 +7,19 @@ run.sh runs each tests/arimol/*_test.ari as a copy of share/arimol/main.ari with
 `tests:` block appended (`{ cat MAIN; printf '\\n'; cat SOURCE; } >COPY`), so an Ariadne host
 with CVC_ARI_COVERAGE set (libcvc 4.0.19 and newer, docs/ARIADNE.md section 13) names the copy,
 in a temporary directory, in its shard. The coverage report leaves such a file out: it is outside
-the checkout. This rewrites, in each shard in DIR (`ari-coverage/1`) that names a COPY:
+the checkout. The same goes for the plain copies of share/arimol's other documents beside them,
+which main.ari's imports read in a test run. This rewrites, in each shard in DIR
+(`ari-coverage/1`) that names a COPY:
 
   - a record on one of MAIN's lines: to MAIN, at the same line and column;
   - a record in the appended block: to SOURCE, at its line there;
+  - a record in a plain copy (COPY is SOURCE, byte for byte): to SOURCE, where it is;
   - a test (`tests`, a document test's own counts): to SOURCE, the file it is written in.
 
 So main.ari's counts are its own, and the tests' are tests/arimol's, which the code base
 (ci/arimol/code_base.txt) excludes. Records with the same key add up when the report reads them.
-Each COPY must still be MAIN, a newline and SOURCE, or this fails and writes nothing. Shards that
-name no COPY are left as they are.
+Each COPY must still be SOURCE, or MAIN, a newline and SOURCE, or this fails and writes nothing.
+Shards that name no COPY are left as they are.
 
 Standard library only.
 """
@@ -46,16 +49,22 @@ def main(argv):
     offset = (main_text + b"\n").count(b"\n")  # lines before the appended block
     main_name = slashes(main_path)
 
-    copies = {}  # norm(COPY) -> SOURCE as the shards will name it
+    # norm(COPY) -> (SOURCE as the shards will name it, whether COPY is MAIN with SOURCE appended)
+    copies = {}
     for copy, source in zip(argv[3::2], argv[4::2]):
         with open(copy, "rb") as f, open(source, "rb") as g:
-            if f.read() != main_text + b"\n" + g.read():
-                print(f"fold_coverage.py: {copy} is not {main_path}, a newline and {source}",
-                      file=sys.stderr)
-                return 1
-        copies[norm(copy)] = slashes(source)
+            copy_text, source_text = f.read(), g.read()
+        if copy_text == source_text:
+            appended = False
+        elif copy_text == main_text + b"\n" + source_text:
+            appended = True
+        else:
+            print(f"fold_coverage.py: {copy} is neither {source} nor {main_path}, a newline and "
+                  f"{source}", file=sys.stderr)
+            return 1
+        copies[norm(copy)] = (slashes(source), appended)
 
-    known = {}  # each file a shard names -> the copy's SOURCE, or None
+    known = {}  # each file a shard names -> its copy's (SOURCE, appended), or None
 
     def source_of(name):
         if name not in known:
@@ -67,12 +76,16 @@ def main(argv):
         for records in layers.values():
             kept = []
             for r in records:
-                source = source_of(r["file"])
-                if source is None:
+                copy = source_of(r["file"])
+                if copy is None:
                     kept.append(r)
                     continue
                 n += 1
-                if r["line"] <= main_lines:
+                source, appended = copy
+                if not appended:
+                    r["file"] = source
+                    kept.append(r)
+                elif r["line"] <= main_lines:
                     r["file"] = main_name
                     kept.append(r)
                 elif r["line"] > offset:
@@ -95,9 +108,9 @@ def main(argv):
         n = fold(shard.get("layers", {}))
         moved = 0
         for test in shard.get("tests", []):
-            source = source_of(test["file"])
-            if source is not None:
-                test["file"] = source
+            copy = source_of(test["file"])
+            if copy is not None:
+                test["file"] = copy[0]
                 moved += 1
             n += fold(test.get("layers", {}))
         if n or moved:
@@ -110,7 +123,7 @@ def main(argv):
             folded += n
             tests += moved
     print(f"fold_coverage.py: {shards} shard(s): {folded} records and {tests} tests credited to "
-          f"{os.path.basename(main_path)} and the test documents")
+          "share/arimol and the test documents")
     return 0
 
 

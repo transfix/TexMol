@@ -23,8 +23,8 @@
 #     from tests/arimol/*_test.ari: each is a `tests:` block, appended to a copy of
 #     share/arimol/main.ari with the fixtures in data/ beside it. It needs a GL context, as 7 does
 #     (Xvfb in CI, a desktop; ARIMOL_TEST_GL=1 tries anyway). With CVC_ARI_COVERAGE set (CI's
-#     ari-coverage job reads it), fold_coverage.py then credits the copies' counts to main.ari and
-#     to the test documents, where their text is written.
+#     ari-coverage job reads it), fold_coverage.py then credits the copies' counts to share/arimol
+#     and to the test documents, where their text is written.
 #  6. Python in the host (a scripting host only): an extension ($ARIMOL_EXTENSIONS) loads and runs
 #     in arimol's context, and a program does (bin/arimol --app's command line).
 #  7. snapshot --png: the main window against tests/arimol/golden/arimol.png, or the machine's own
@@ -284,11 +284,15 @@ if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ "${ARIMOL_TEST_GL:-}" = 1 ]; t
   check "$host test: every document passed" "$out/test.txt" "${#docs[@]} documents, 0 failed" \
     "exit 0"
   # With CVC_ARI_COVERAGE set, each document's shard names its copy in $tdir, which the coverage
-  # report leaves out: credit main.ari's lines to share/arimol/main.ari and the tests: block's to
-  # tests/arimol (fold_coverage.py).
+  # report leaves out: credit main.ari's lines to share/arimol/main.ari, the tests: block's to
+  # tests/arimol, and those of share/arimol's other documents (read through main.ari's imports)
+  # to theirs (fold_coverage.py).
   if [ -n "${CVC_ARI_COVERAGE:-}" ]; then
     folds=()
     for doc in "${docs[@]}"; do folds+=("$doc" "$here/$(basename "$doc")"); done
+    while IFS= read -r f; do
+      folds+=("$tdir/${f#"$share"/}" "$f")
+    done < <(find "$share" -name '*.ari' -type f)
     if [ -z "$PYTHON" ]; then
       fail "$host test: coverage: no python to credit the copies' counts to main.ari"
     elif "$PYTHON" "$here/fold_coverage.py" "$CVC_ARI_COVERAGE" "$main" "${folds[@]}" \
