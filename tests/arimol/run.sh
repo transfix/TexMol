@@ -22,7 +22,9 @@
 #     poses on 1ACB and each of its windows, through the app (`arigl test`, transfix/libcvc#1801),
 #     from tests/arimol/*_test.ari: each is a `tests:` block, appended to a copy of
 #     share/arimol/main.ari with the fixtures in data/ beside it. It needs a GL context, as 7 does
-#     (Xvfb in CI, a desktop; ARIMOL_TEST_GL=1 tries anyway).
+#     (Xvfb in CI, a desktop; ARIMOL_TEST_GL=1 tries anyway). With CVC_ARI_COVERAGE set (CI's
+#     ari-coverage job reads it), fold_coverage.py then credits the copies' counts to main.ari and
+#     to the test documents, where their text is written.
 #  6. Python in the host (a scripting host only): an extension ($ARIMOL_EXTENSIONS) loads and runs
 #     in arimol's context, and a program does (bin/arimol --app's command line).
 #  7. snapshot --png: the main window against tests/arimol/golden/arimol.png, or the machine's own
@@ -281,6 +283,21 @@ if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ "${ARIMOL_TEST_GL:-}" = 1 ]; t
   done
   check "$host test: every document passed" "$out/test.txt" "${#docs[@]} documents, 0 failed" \
     "exit 0"
+  # With CVC_ARI_COVERAGE set, each document's shard names its copy in $tdir, which the coverage
+  # report leaves out: credit main.ari's lines to share/arimol/main.ari and the tests: block's to
+  # tests/arimol (fold_coverage.py).
+  if [ -n "${CVC_ARI_COVERAGE:-}" ]; then
+    folds=()
+    for doc in "${docs[@]}"; do folds+=("$doc" "$here/$(basename "$doc")"); done
+    if [ -z "$PYTHON" ]; then
+      fail "$host test: coverage: no python to credit the copies' counts to main.ari"
+    elif "$PYTHON" "$here/fold_coverage.py" "$CVC_ARI_COVERAGE" "$main" "${folds[@]}" \
+      >"$out/fold-coverage.txt" 2>&1; then
+      pass "$host test: coverage: $(tail -n 1 "$out/fold-coverage.txt")"
+    else
+      fail "$host test: coverage: fold_coverage.py" "$out/fold-coverage.txt"
+    fi
+  fi
 else
   skip "test: no display for a GL context (ARIMOL_TEST_GL=1 tries offscreen anyway)"
 fi

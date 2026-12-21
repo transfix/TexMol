@@ -1,0 +1,17 @@
+# The .ari code base arimol measures: which documents count toward its document coverage figure
+# (the ari-coverage job in .github/workflows/arimol.yml, libcvc's reusable ari-coverage.yml). The
+# format is libcvc's tools/ari_coverage/code_base.txt:
+#
+#   gate    <area> <glob>   the area's files count toward the gated figure
+#   report  <area> <glob>   the area's files are reported, not gated
+#   exclude <glob>          no area takes these
+#
+# Globs are relative to the repository root: `**` is any number of directories, `*` and `?`
+# match within a name. A file goes to the first area that matches it, unless an exclude does.
+
+# arimol: its main window and whatever documents share/arimol grows.
+gate    arimol  share/arimol/**/*.ari
+
+# Test documents are test code (tests/arimol/*_test.ari, each a tests: block run.sh appends to a
+# copy of main.ari; tests/arimol/fold_coverage.py credits their own lines to them).
+exclude tests/**
