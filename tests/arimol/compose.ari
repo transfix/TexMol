@@ -1,0 +1,83 @@
+# compose.ari — arimol's library in another document, the way FoldHub uses it (libcvc's
+# docs/roadmap/MOL-APPS-CONTRACT.md). It is not main.ari: it imports share/arimol/arimol.ari,
+# seeds the keys the library reads, calls its init and tick, and includes its units with args and
+# a slot of its own. tests/arimol/run.sh copies it beside a copy of share/arimol, checks that it
+# loads with no warning and draws arimol's menus and data browser, and runs its tests with
+# `arigl test`, with the fixtures (tests/arimol/data) in data/ beside it.
+
+meta:
+  name: arimol-compose
+  description: "arimol's library (share/arimol/arimol.ari) in a document other than arimol's own"
+  min_libcvc: 4.0.18
+
+requires:
+  - table
+  - tree
+  - ui.menubar
+
+import:
+  - arimol.ari
+
+state:
+  app:
+    sets: { count: 0 }
+    next: 0
+    selected: ""
+    current: { molecule: "", volume: "", geometry: "", poses: "", ligand: "" }
+    pick: { molecule: "", volume: "", geometry: "", poses: "", ligand: "" }
+    names: { molecule: "", volume: "", geometry: "", poses: "" }
+    view: { render: 0, molecule: 0, pose: 0, hls: 0 }
+    hls: { slot: "" }
+    status: ""
+    ui: { open: 0, file: "", alert: 0, alert_text: "", subject: "", rename: 0, new_name: "", save: 0, save_name: "", answer: "" }
+    outputs_of: ""
+    jobs: { count: 0 }
+    composed: ""
+
+init: (arimol-init)
+
+on_tick: |
+  (arimol-take-pdb)
+  (arimol-tick)
+
+menubar:
+  - include: arimol_file_menu
+  # The includer's own item, in the library's Tools menu (its `more` slot).
+  - include: arimol_tools_menu
+    slots:
+      more:
+        - menu_item: The includer's tool
+          on: (state-set "app.composed" "yes")
+  - include: arimol_docking_menu
+
+windows:
+  - include: arimol_open_dialog
+  - include: arimol_alert
+  - include: arimol_rename_dialog
+  - include: arimol_save_dialog
+  # The data browser under a title and id of the includer's.
+  - include: arimol_data_browser
+    args: { id: datasets, title: Datasets }
+  - include: arimol_jobs
+
+tests:
+  # The library's functions work in this document's scope: a molecule opens into a slot, is
+  # classified, made the current molecule, renamed and closed.
+  library_functions: |
+    (arimol-load "data/1grl.pdb")
+    (while (!= (state-get "app.current.molecule") "d0") (sleep 0.05))
+    (assert (= (arimol-count) 1) (arimol-count))
+    (assert (= (arimol-kind "d0") "molecule") (arimol-kind "d0"))
+    (assert (= (state-get "app.pick.molecule") "1grl"))
+    (assert (= (state-get "app.names.molecule") "1grl"))
+    (arimol-rename "d0" "groel")
+    (assert (= (arimol-name "d0") "groel") (arimol-name "d0"))
+    (assert (= (state-get "app.pick.molecule") "groel"))
+    (arimol-close "d0")
+    (assert (= (arimol-count) 0) (arimol-count))
+    (assert (= (state-get "app.current.molecule") ""))
+
+  # The include site's args: the data browser's window is this document's id.
+  includer_args: |
+    (assert (state-exists "tree.datasets") "no tree.datasets")
+    (assert (not (state-exists "tree.data_browser")) "tree.data_browser exists")

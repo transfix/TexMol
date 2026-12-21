@@ -9,7 +9,8 @@
 #   SITE       the site, for actions/upload-pages-artifact:
 #                index.html            a redirect to arimol/
 #                arimol/               ariglx-web's page and module (share/ariglx-web)
-#                arimol/main.ari       arimol, with its icons and python/ (the arimol package)
+#                arimol/main.ari       arimol and its library (arimol.ari), with its icons and
+#                                      python/ (the arimol package)
 #                arimol/data/          the demo dataset, fetched from transfix/libcvc at
 #                                      $ARIMOL_DEMO_REF (or copied from $ARIMOL_DEMO_DIR, a libcvc
 #                                      checkout's examples/data) and checked against its SHA-256
@@ -74,7 +75,7 @@ app=$site/arimol
 mkdir -p "$app/icons" "$app/python/arimol" "$app/data"
 site=$(cd "$site" && pwd)
 cp -R "$web/share/ariglx-web/." "$app/"
-cp "$share/main.ari" "$app/"
+cp "$share/main.ari" "$share/arimol.ari" "$app/"
 cp "$share"/icons/*.png "$app/icons/"
 cp "$share"/python/arimol/*.py "$app/python/arimol/"
 
@@ -151,7 +152,8 @@ import json, os, sys
 app = sys.argv[1]
 config = json.load(open(os.path.join(app, "ariadne.config.json"), encoding="utf-8"))
 problems = []
-for f in ["index.html", "arigl-web.js", "ariglx.js", "ariglx.wasm", "python312.zip", config["src"]]:
+for f in ["index.html", "arigl-web.js", "ariglx.js", "ariglx.wasm", "python312.zip", config["src"],
+          "arimol.ari"]:
     if not os.path.isfile(os.path.join(app, f)):
         problems.append("missing " + f)
 for f in config["preload"] + config["args"]:
