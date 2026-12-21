@@ -11,3 +11,5 @@ tests/arimol/data/*.rawiv binary
 tests/arimol/data/*.off text eol=lf
 tests/arimol/data/*.pdb text eol=lf
 tests/arimol/data/*.cif text eol=lf
+tests/arimol/data/*.pqr text eol=lf
+tests/arimol/data/*.txt text eol=lf

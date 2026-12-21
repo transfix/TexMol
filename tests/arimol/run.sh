@@ -15,12 +15,14 @@
 #  3. check: share/arimol/main.ari loads with no warning (its imports resolve against the host's
 #     component library, every unit it includes is there, every function its programs call
 #     exists in this host).
-#  4. snapshot --terminal: the main window as text, its menu bar and its data browser, empty and
-#     with a molecule, a volume and a surface named on the command line (tests/arimol/data).
-#  5. test: arimol's datasets and each of its tools run on 1GRL through the app (`arigl test`,
-#     transfix/libcvc#1801), from tests/arimol/*_test.ari: each is a `tests:` block, appended to a
-#     copy of share/arimol/main.ari with the fixtures in data/ beside it. It needs a GL context, as
-#     7 does (Xvfb in CI, a desktop; ARIMOL_TEST_GL=1 tries anyway).
+#  4. snapshot --terminal: the main window as text, its menu bar and its data browser, empty, with
+#     a molecule, a volume and a surface named on the command line, and with a docking run, its
+#     receptor and its ligand (tests/arimol/data).
+#  5. test: arimol's datasets, each of its tools on 1GRL (the HLS surface too), a docking run's
+#     poses on 1ACB and each of its windows, through the app (`arigl test`, transfix/libcvc#1801),
+#     from tests/arimol/*_test.ari: each is a `tests:` block, appended to a copy of
+#     share/arimol/main.ari with the fixtures in data/ beside it. It needs a GL context, as 7 does
+#     (Xvfb in CI, a desktop; ARIMOL_TEST_GL=1 tries anyway).
 #  6. Python in the host (a scripting host only): an extension ($ARIMOL_EXTENSIONS) loads and runs
 #     in arimol's context, and a program does (bin/arimol --app's command line).
 #  7. snapshot --png: the main window against tests/arimol/golden/arimol.png, or the machine's own
@@ -204,7 +206,7 @@ check_not "$host check: with no warning" "$out/check.txt" "warning"
   >"$out/terminal.txt" 2>&1
 echo "exit $?" >>"$out/terminal.txt"
 check "$host snapshot --terminal: the menu bar" "$out/terminal.txt" \
-  File View Surfaces Tools Help "exit 0"
+  File View Surfaces Tools Docking Help "exit 0"
 check "$host snapshot --terminal: the data browser, empty" "$out/terminal.txt" \
   Data Open... Outputs
 check_not "$host snapshot --terminal: no warning" "$out/terminal.txt" "warning"
@@ -220,8 +222,19 @@ check "$host snapshot --terminal: datasets named on the command line open" \
   "Current molecule: < 1grl >" "Current volume: < tiny >" "exit 0"
 check_not "$host snapshot --terminal, with datasets: no warning" \
   "$out/terminal-datasets.txt" "warning"
+# A docking run with its receptor and ligand: the run is the current docking run, and the Docking
+# poses window opens on it.
+"$ARIGL" snapshot --terminal --frames 120 --width 160 --height 50 "${net[@]}" "$main" \
+  "$fixtures/1ACB_R_U.pqr" "$fixtures/1ACB_L_U.pqr" "$fixtures/1ACB_smoke_out.txt" \
+  >"$out/terminal-docking.txt" 2>&1
+echo "exit $?" >>"$out/terminal-docking.txt"
+check "$host snapshot --terminal: a docking run opens in the Docking poses window" \
+  "$out/terminal-docking.txt" "1ACB_smoke_out" "poses" "Current docking run: < 1ACB_smoke_out >" \
+  "Docked ligand" "Docking poses" "54 poses" "exit 0"
+check_not "$host snapshot --terminal, with a docking run: no warning" \
+  "$out/terminal-docking.txt" "warning"
 
-# --- 5. test: the datasets and the tools, through the app ---------------------------------------
+# --- 5. test: the datasets, the tools, docking and the windows, through the app -------------------
 # Each tests/arimol/*_test.ari is a tests: block: appended to a copy of main.ari, beside a copy of
 # its icons, its Python package and the fixtures, it is a document `arigl test` runs.
 if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ "${ARIMOL_TEST_GL:-}" = 1 ]; then

@@ -18,7 +18,7 @@
 #
 # The dataset is a copy on the page's own origin, so the page needs no network flag and no other
 # origin's CORS. When the newest ariglx-web's libcvc is older than main.ari's meta.min_libcvc (the
-# molecular surface window, transfix/libcvc#1828, first ships in 4.0.17), the page could not load
+# Docking poses window, transfix/libcvc#1882, first ships in 4.0.18), the page could not load
 # arimol: the site is still built and checked, the step warns, and its output is deploy=false.
 # Otherwise deploy=true ($GITHUB_OUTPUT, else printed).
 set -euo pipefail

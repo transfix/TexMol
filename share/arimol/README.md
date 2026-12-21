@@ -2,7 +2,8 @@
 
 **arimol** is TexMol as an [Ariadne](https://github.com/transfix/libcvc/blob/master/docs/ARIADNE.md)
 application: open molecules, volumes and surfaces, browse them as datasets, draw molecules in their
-styles, and make their surfaces, pockets and tunnels, and secondary structures. It is documents
+styles, make their surfaces (the SES, a blur's, the HLS surface), pockets and tunnels, and secondary
+structures, and page through a docking run's poses. It is documents
 and a small Python package: `share/arimol/main.ari`, its icons and `share/arimol/python/arimol`.
 Every node type, job and verb it uses is libcvc's, and every tool window is a component of
 libcvc's library. It runs in `ariglx` (arigl with an embedded Python), so Python extensions and
@@ -15,16 +16,18 @@ the way [nicotina](https://github.com/cy-pca/nicotina) is. It links nothing of T
 application's sources, the GPL-headed ones among them (`THIRD_PARTY_NOTICES.md`), are not part of
 it.
 
-> **Status: AM1, arimol v1.** It needs libcvc 4.0.17 or newer (`meta.min_libcvc`): the molecular
-> surface window (`cvc://components/mol/surface.ari`, transfix/libcvc#1828, which missed v4.0.16),
-> the PDB search window (`cvc://components/mol/rcsb.ari`, transfix/libcvc#1840), and `data-new`,
-> `data-close`, the mesh encoder and optional `python:` blocks (transfix/libcvc#1755). Until 4.0.17
-> is on cvcpkg.org, arimol runs on an arigl built from libcvc master.
+> **Status: AM1, arimol v1, and the first of AM2.** It needs libcvc 4.0.18 or newer
+> (`meta.min_libcvc`): the Docking poses window (`cvc://components/mol/dock_results.ari`, the
+> `dock_results` decoder and the `mol.dock-*` intrinsics, transfix/libcvc#1882, in 4.0.18), the HLS
+> surface window (`cvc://components/volume/hls_surface.ari`, transfix/libcvc#1816, in 4.0.17), the
+> molecular surface window (`cvc://components/mol/surface.ari`, transfix/libcvc#1828), the PDB
+> search window (`cvc://components/mol/rcsb.ari`, transfix/libcvc#1840), and `data-new`,
+> `data-close`, the mesh encoder and optional `python:` blocks (transfix/libcvc#1755).
 
 ## Running it
 
 ```bash
-cvcpkg install ariglx                # libcvc 4.0.17 or newer
+cvcpkg install ariglx                # libcvc 4.0.18 or newer
 bin/arimol                           # a window: ariglx run share/arimol/main.ari
 bin/arimol -- 1grl.pdb map.rawiv     # with datasets open (files, or https:// with --net-allow)
 bin/arimol --no-python               # the stock arigl: no Python console, extensions or programs
@@ -60,7 +63,7 @@ https://transfix.github.io/TexMol/ (it redirects to `arimol/`) is arimol in arig
 open: `.github/workflows/arimol-pages.yml` builds the site with `ci/arimol/pages.sh` (ariglx-web
 from cvcpkg.org, arimol's documents, icons and package, and libcvc's 1GRL copied onto the page's
 origin and checked against its SHA-256). A pull request builds and checks it; master, a daily run
-and `workflow_dispatch` deploy it, once ariglx-web's libcvc is 4.0.17 or newer (`meta.min_libcvc`).
+and `workflow_dispatch` deploy it, once ariglx-web's libcvc is 4.0.18 or newer (`meta.min_libcvc`).
 Until then the deploy is skipped with a warning.
 
 The page reads the user's own files: File > Open's dialog has a **From this computer...** button,
@@ -113,14 +116,15 @@ key, shown), `arimol.open_dataset(uri)`, `arimol.status(text)`, `arimol.loaded` 
 
 - **Menus.** File (Open, Save, Close, Quit), View (the data browser, the Molecule window, the
   transfer function, the raycast, viewer settings, the camera, the lighting, Dev tools), Surfaces,
-  Tools, and Help (About), which joins the shell's Help menu when arimol runs inside libcvc's
-  shell.
+  Tools, Docking, and Help (About), which joins the shell's Help menu when arimol runs inside
+  libcvc's shell.
 - **Datasets.** Each file the user opens (File > Open, `file_dialog:` and `data-open`) is a dataset
   under the app's prefix, `data.d0`, `data.d1`, ..., never reused: a molecule (`.pdb`, `.ent`,
-  PDBx/mmCIF's `.cif` and `.mmcif`, `.pqr`, `.xyzr`), a volume (`.rawiv`, `.mrc`, ...) or a surface
-  (`.off`, `.ply`, ...). The data browser lists them (a `table`: show, name, kind, status, current)
-  with Make current, Rename, Save and Close, the selected one's outputs in a `tree`. Close frees the
-  dataset (`data-close`).
+  PDBx/mmCIF's `.cif` and `.mmcif`, `.pqr`, `.xyzr`), a volume (`.rawiv`, `.mrc`, ...), a surface
+  (`.off`, `.ply`, ...) or a docking run's poses (F2Dock's `.out`, or the `<name>_out.txt` its runs
+  write, opened `as: dock_results`). The data browser lists them (a `table`: show, name, kind,
+  status, current) with Make current, Rename, Save and Close, the selected one's outputs in a
+  `tree`. Close frees the dataset (`data-close`).
 - **The Protein Data Bank.** File > Search the PDB (and the data browser's button) opens libcvc's
   `mol/rcsb` window: type a PDB ID (`1GRL`) or words (`chaperonin`). An ID is looked up; words
   search the RCSB's archive, kept to entries with a PDB-format file, 25 to a page with each entry's
@@ -138,6 +142,10 @@ key, shown), `arimol.open_dataset(uri)`, `arimol.status(text)`, `arimol.loaded` 
 - **Tools.** Each window is `include:`d from libcvc's collections:
   - Surfaces > Molecular surface (`mol/surface`): the current molecule's solvent-excluded surface
     or a Gaussian blur's, with its area and the volume it encloses;
+  - Surfaces > HLS surface (`volume/hls_surface`): TexMol's surface by higher-order level sets on
+    the current molecule's atoms. Its result is the level-set function, a new volume that is not
+    made current; the main view draws the last one as its isosurface, at the level its run found
+    (-1.4, the water probe's radius), while its dataset is shown;
   - Tools > Pockets and tunnels and Secondary structures (`mesh/pocket_tunnel`,
     `mesh/secondary_structures`), on the current surface;
   - the transfer function and raycast settings (`volume/`) for the current volume;
@@ -147,6 +155,17 @@ key, shown), `arimol.open_dataset(uri)`, `arimol.status(text)`, `arimol.loaded` 
   `data-put`), named for the tool and its input. A new surface is made the current geometry, so
   pockets and tunnels and the secondary structures take it next. A Jobs window lists every tool's
   progress, with Stop.
+- **Docking runs.** Docking > Docking poses is libcvc's `mol/dock_results` window over the current
+  docking run (`data.poses`, a dataset of kind poses): the run's statistics, its poses a page at a
+  time (rank, score, shape, electrostatics, hydrophobicity, van der Waals, clashes, RMSD), and Show
+  (or a double-click), which puts the ligand under the picked pose. The receptor is the current
+  molecule; the ligand is the data browser's Docked ligand (`data.ligand`), at first the first
+  molecule that is not the receptor. The posed ligand (`data.pose`) is drawn beside the receptor,
+  and the ligand's own node is hidden meanwhile. Opening a run makes it current and opens the
+  window. arimol fills the window's page when a run is made current, not from `on_tick`: libcvc's
+  `dock-results-step` (4.0.18 to 4.0.21) refills it every frame for a dataset filled by
+  `data-put`. Docking > Dock two structures is shown, disabled, until `cvc::dock` is in a libcvc
+  release.
 
 ## Tests
 
@@ -157,12 +176,15 @@ with `ci/arimol/install-hosts.sh`):
 - the `arimol` package against a stand-in host (`tests/arimol/test_arimol_package.py`, no
   Ariadne host needed);
 - `ariglx check`: it loads with no warning;
-- `ariglx snapshot --terminal`: the menu bar and the data browser as text, empty and with a
-  molecule, a volume and a surface open;
+- `ariglx snapshot --terminal`: the menu bar and the data browser as text, empty, with a molecule,
+  a volume and a surface open, and with a docking run, its receptor and its ligand;
 - `ariglx test`: the datasets (`tests/arimol/datasets_test.ari`), an entry the PDB window opened
   (`tests/arimol/pdb_test.ari`, with the fixture's path for its URL: nothing reaches rcsb.org; the
-  window itself is tested in libcvc against a stand-in for the RCSB) and each tool on 1GRL
-  (`tests/arimol/tools_test.ari`) through the app. Each is a `tests:` block that `run.sh`
+  window itself is tested in libcvc against a stand-in for the RCSB), each tool on 1GRL
+  (`tests/arimol/tools_test.ari`, the HLS surface in `tests/arimol/hls_test.ari`), F2Dock's 1ACB
+  run in the Docking poses window (`tests/arimol/dock_test.ari`: opening, paging, Show, another
+  ligand, closing) and every window drawn with data in it, with the Outputs tree
+  (`tests/arimol/windows_test.ari`) through the app. Each is a `tests:` block that `run.sh`
   appends to a copy of `main.ari`, with the fixtures (`tests/arimol/data`) beside it;
 - Python in the host: an extension (`tests/arimol/ext_probe.py`, through `ARIMOL_EXTENSIONS`) and
   a program (`tests/arimol/app_probe.py`, as `--app` runs it) each run in arimol's context;
@@ -175,13 +197,13 @@ job's summary. After a libcvc release, re-run the job (or `workflow_dispatch`).
 
 ## Not here yet
 
-- **The HLS surface** (TexMol's SES by higher-order level sets): libcvc's
-  `volume/hls_surface.ari` with its atoms input, from its HLS port (V4, transfix/libcvc#1816).
-  Its window joins once it is in a libcvc release; Surfaces > HLS surface is shown, disabled,
-  until then.
 - **Morphological pockets** (`mol/pockets`, T2), the molecular characteristics, interfaces and the
-  docking filters (T3), curvatures and Coulomb colouring (T6), and F2Dock (aridock's documents,
-  mounted: F3, F4). They come with their libcvc ports (AM2).
+  docking filters (T3), curvatures and Coulomb colouring (T6). They come with their libcvc ports
+  (AM2).
+- **Docking itself**: F2Dock's engine as libcvc's `cvc::dock` (libcvc's TEXMOL-F2DOCK-ARISRV
+  roadmap §3.2: F1 `libf2dock`, F2 its A/B, F4 `cvc::dock`) and the input preparation it needs
+  (PQR charges and radii; `.quad` quadrature points). Until then arimol shows the poses of a run
+  made elsewhere (Docking > Docking poses).
 - **Picking an atom** in the main view: the Molecule window's Picked section shows what an
   `input: pick` view picked, and the main view has none yet.
 - Save asks for a name, not a place; Download PDB (a fetch through the shell's network policy,

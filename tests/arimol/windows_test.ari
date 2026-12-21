@@ -1,0 +1,51 @@
+# windows_test.ari — each of arimol's windows opens and draws, with data in it (`arigl test`). Not a
+# document of its own: tests/arimol/run.sh appends this `tests:` block to a copy of
+# share/arimol/main.ari, with the fixtures (tests/arimol/data) in data/ beside it, as it does the
+# others.
+#
+# A molecule, a volume, a surface, a ligand and a docking run are open, so the data browser's combos
+# and the windows that view the current datasets have something to draw. Each window is opened from
+# its tree.<id>.open flag, as its menu item does, drawn for a few frames, and closed. `arigl test`
+# fails a document that warns, so a window that cannot draw with arimol's args fails here. Then
+# each dataset is selected in turn, and the Outputs tree lists its keys by their names.
+
+tests:
+  every_window_opens: |
+    (arimol-load "data/1grl.pdb")
+    (while (= (or (state-get "app.current.molecule") "") "") (sleep 0.05))
+    (arimol-load "data/tiny.rawiv")
+    (arimol-load "data/tet.off")
+    (arimol-load "data/1ACB_L_U.pqr")
+    (arimol-load "data/1ACB_smoke_out.txt")
+    (while (or (= (or (state-get "app.current.volume") "") "")
+               (= (or (state-get "app.current.geometry") "") "")
+               (= (or (state-get "app.current.ligand") "") ""))
+      (sleep 0.05))
+    (assert (= (arimol-count) 5) (arimol-count))
+    (assert (= (arimol-name (state-get "app.current.ligand")) "1ACB_L_U"))
+    ; The data browser starts open; the rest start closed.
+    (assert (!= (state-get "tree.data_browser.open") "0"))
+    (for id (list "molecule_view" "mol_surface" "hls_surface" "pdb_search" "pocket_tunnel"
+                  "secondary_structures" "dock_results" "transfer_function" "volren_controls"
+                  "viewer_settings" "camera_controls" "stage_lighting" "jobs" "processes"
+                  "py_console" "state_inspector" "exec_console" "about")
+      (set flag (str-concat "tree." id ".open"))
+      (state-set flag 1)
+      (sleep 0.15)
+      (assert (= (state-get flag) "1") (str-concat id " closed itself"))
+      (state-set flag 0))
+
+  selection_shows_outputs: |
+    ; Each dataset selected in turn: the Outputs tree lists its keys, each by its own name
+    ; (status, rev, ...), not its whole path.
+    (for i (range (arimol-count))
+      (set slot (arimol-field i "slot"))
+      (state-set "app.selected" slot)
+      (while (not (string.starts-with (or (state-get "app.outputs_of") "") (str-concat slot "@")))
+        (sleep 0.05))
+      (assert (= (state-get "app.outputs.status.name") "status: ready")
+              (str-concat slot ": " (or (state-get "app.outputs.status.name") "no status row")))
+      (assert (state-exists "app.outputs.rev.name") slot))
+    ; A docking run's table: its poses, as the store says it (the pose count).
+    (state-set "app.selected" (state-get "app.current.poses"))
+    (while (!= (or (state-get "app.outputs.poses.name") "") "poses: 54") (sleep 0.05))

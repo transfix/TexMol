@@ -1,0 +1,147 @@
+# dock_test.ari — a docking run's poses through arimol (`arigl test`). Not a document of its own:
+# tests/arimol/run.sh appends this `tests:` block to a copy of share/arimol/main.ari, with the
+# fixtures (tests/arimol/data) in data/ beside it, as it does the others. The tests run in order,
+# in one app, each after the one before.
+#
+# The run is F2Dock's 1ACB smoke run (54 poses; data/README.md), docking 1ACB's unbound ligand
+# (data/1ACB_L_U.pqr) to its unbound receptor (data/1ACB_R_U.pqr):
+#
+#   - opening the run's <name>_out.txt makes it a poses dataset, the current docking run, with the
+#     Docking poses window (libcvc's mol/dock_results.ari) open on its first page, and the first
+#     molecule that is not the receptor as the ligand;
+#   - the window pages through it, and a page stays put over the frames after it;
+#   - Show puts the ligand under the selected pose, drawn by the pose node, the ligand's own node
+#     hidden meanwhile;
+#   - another ligand, and closing the run and the ligand, put the pose away.
+
+tests:
+  opens_a_run: |
+    (arimol-load "data/1ACB_R_U.pqr")
+    (while (= (or (state-get "app.current.molecule") "") "") (sleep 0.05))
+    (assert (= (arimol-name (state-get "app.current.molecule")) "1ACB_R_U"))
+    ; The ligand is loaded once the receptor is current: the first molecule read is the current one.
+    (arimol-load "data/1ACB_L_U.pqr")
+    (while (!= (arimol-kind (state-get "app.sets.1.slot")) "molecule") (sleep 0.05))
+    (assert (= (state-get "app.current.ligand") "") "no ligand before there is a run")
+    (assert (= (state-get "tree.dock_results.open") "0") "the window starts closed")
+    (arimol-load "data/1ACB_smoke_out.txt")
+    (set run (state-get "app.sets.2.slot"))
+    (while (= (or (arimol-kind run) "") "") (sleep 0.05))
+    (assert (= (arimol-kind run) "poses") (arimol-kind run))
+    (assert (= (arimol-name run) "1ACB_smoke_out") (arimol-name run))
+    (assert (= (arimol-save-name run) "1ACB_smoke_out.out") (arimol-save-name run))
+    (assert (= (state-get "app.current.poses") run) (state-get "app.current.poses"))
+    (assert (= (state-get "app.pick.poses") "1ACB_smoke_out"))
+    ; The status line calls it a docking run (the ligand's line follows it in the same frame).
+    (assert (= (arimol-kind-label (arimol-kind run)) "docking run"))
+    ; The combos' names follow on the next frame.
+    (while (!= (or (state-get "app.names.poses") "") "1ACB_smoke_out") (sleep 0.05))
+    (assert (= (state-get "tree.dock_results.open") "1") "a run opens the Docking poses window")
+    ; The window's first page, and the run's statistics.
+    (assert (= (state-get "dock_results.count") "54") (state-get "dock_results.count"))
+    (assert (= (state-get "dock_results.start") "0"))
+    (assert (= (state-get "dock_results.poses") "54") (state-get "dock_results.poses"))
+    (assert (= (state-get "dock_results.poses.0.rank") "1") (state-get "dock_results.poses.0.rank"))
+    (assert (= (state-get "dock_results.stats.best_rank") "18") (state-get "dock_results.stats.best_rank"))
+    (assert (= (state-get "dock_results.stats.best_rmsd") "16.1") (state-get "dock_results.stats.best_rmsd"))
+    (assert (string.starts-with (state-get "dock_results.status") "54 poses")
+            (state-get "dock_results.status"))
+    ; The ligand: the first molecule that is not the receptor, its very molecule in data.ligand.
+    (while (= (or (state-get "app.current.ligand") "") "") (sleep 0.05))
+    (assert (= (state-get "app.current.ligand") (state-get "app.sets.1.slot")))
+    (assert (= (state-get "app.pick.ligand") "1ACB_L_U"))
+    (assert (= (get-attr (mol.info "data.ligand.molecule") "atoms") 1124))
+    (assert (= (state-get "app.view.pose") "0") "no pose is drawn before one is shown")
+
+  pages: |
+    (state-set "dock_results.page" "20")
+    (dock-results-page "dock_results" "poses")
+    (assert (= (state-get "dock_results.poses") "20") (state-get "dock_results.poses"))
+    (dock-results-more "dock_results" "poses" 1)
+    (assert (= (state-get "dock_results.start") "20"))
+    (assert (= (state-get "dock_results.poses.0.rank") "21") (state-get "dock_results.poses.0.rank"))
+    ; Frames go by: the page stays where Next put it.
+    (sleep 0.3)
+    (assert (= (state-get "dock_results.start") "20") (state-get "dock_results.start"))
+    (assert (= (state-get "dock_results.poses.0.rank") "21") (state-get "dock_results.poses.0.rank"))
+    (dock-results-more "dock_results" "poses" 1)
+    (assert (= (state-get "dock_results.start") "40"))
+    (assert (= (state-get "dock_results.poses") "14") (state-get "dock_results.poses"))
+    (dock-results-more "dock_results" "poses" -1)
+    (dock-results-more "dock_results" "poses" -1)
+    (assert (= (state-get "dock_results.start") "0"))
+
+  shows_a_pose: |
+    (set ligand (state-get "app.current.ligand"))
+    (set k (arimol-field (arimol-row-of ligand) "k"))
+    (assert (= (state-get (str-concat "app.slot." k ".shown")) "1") "the ligand is drawn on its own")
+    ; Show, as the window's button runs it, on the selected row.
+    (state-set "dock_results.selected" "1")
+    (dock-results-show "dock_results" "poses" "ligand" "pose" (state-get "dock_results.selected"))
+    (assert (= (state-get "dock_results.shown.rank") "1"))
+    (assert (= (state-get "dock_results.shown.atoms") "1124") (state-get "dock_results.shown.atoms"))
+    (while (!= (state-get "app.view.pose") "1") (sleep 0.05))
+    ; The pose node draws the ligand under the pose; its own node is hidden, its row still shown.
+    (while (!= (state-get (str-concat "app.slot." k ".shown")) "0") (sleep 0.05))
+    (assert (= (arimol-field (arimol-row-of ligand) "shown") "1"))
+    (set posed (mol.info "data.pose.molecule"))
+    (assert (= (get-attr posed "atoms") 1124) (get-attr posed "atoms"))
+    ; Rank 1's transform moves the ligand's box (its min y from 6.711 to -38.33 Å).
+    (set y (nth (get-attr posed "bounds") 1))
+    (assert (< (math.abs (- y -38.33)) 0.01) y)
+    (set y0 (nth (get-attr (mol.info "data.ligand.molecule") "bounds") 1))
+    (assert (< (math.abs (- y0 6.711)) 0.01) y0)
+    ; The pose node has built its view of the posed ligand.
+    (set n "graphics.root.children.pose.")
+    (while (!= (or (state-get (str-concat n "info.atoms")) "") "1124") (sleep 0.05))
+    ; Its status stays over the frames after it.
+    (sleep 0.3)
+    (assert (string.starts-with (state-get "dock_results.status") "pose 1: 1124 atoms")
+            (state-get "dock_results.status"))
+
+  another_ligand: |
+    (set ligand (state-get "app.current.ligand"))
+    (set k (arimol-field (arimol-row-of ligand) "k"))
+    ; The Docked ligand combo picks the receptor: the pose shown was the other ligand's.
+    (state-set "app.pick.ligand" "1ACB_R_U")
+    (arimol-pick-ligand)
+    (assert (= (state-get "app.current.ligand") (state-get "app.current.molecule")))
+    (assert (= (state-get "app.view.pose") "0"))
+    (while (!= (state-get (str-concat "app.slot." k ".shown")) "1") (sleep 0.05))
+    (assert (= (get-attr (mol.info "data.ligand.molecule") "atoms") 3576))
+    ; And back.
+    (state-set "app.pick.ligand" "1ACB_L_U")
+    (arimol-pick-ligand)
+    (assert (= (state-get "app.current.ligand") ligand))
+    ; A dataset that is not a molecule is no ligand.
+    (arimol-set-ligand (state-get "app.current.poses"))
+    (assert (= (state-get "app.current.ligand") ligand))
+    (assert (string.ends-with (state-get "app.status") "it cannot be docked") (state-get "app.status"))
+
+  renamed: |
+    (set ligand (state-get "app.current.ligand"))
+    (arimol-rename ligand "ligand A")
+    (assert (= (state-get "app.pick.ligand") "ligand A") (state-get "app.pick.ligand"))
+    (arimol-rename ligand "1ACB_L_U")
+
+  closing_the_run: |
+    (dock-results-show "dock_results" "poses" "ligand" "pose" "2")
+    (while (!= (state-get "app.view.pose") "1") (sleep 0.05))
+    (arimol-close (state-get "app.current.poses"))
+    (assert (= (state-get "app.current.poses") ""))
+    (assert (= (state-get "app.view.pose") "0"))
+    (assert (= (state-get "dock_results.count") "0"))
+    (assert (string.starts-with (state-get "dock_results.status") "No docking run is open")
+            (state-get "dock_results.status"))
+    (assert (= (arimol-count) 2) (arimol-count))
+    (while (!= (or (state-get "app.names.poses") "") "") (sleep 0.05))
+
+  closing_the_ligand: |
+    (set ligand (state-get "app.current.ligand"))
+    (arimol-close ligand)
+    (assert (= (state-get "app.current.ligand") ""))
+    (assert (= (state-get "app.pick.ligand") ""))
+    (assert (not (state-exists "data.ligand")) "the ligand's dataset goes with it")
+    ; With no run there is no ligand to adopt.
+    (sleep 0.2)
+    (assert (= (state-get "app.current.ligand") ""))
