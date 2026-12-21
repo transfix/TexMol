@@ -230,13 +230,14 @@ While the newest ariglx on cvcpkg.org has a libcvc older than `meta.min_libcvc`,
 only the launcher, recipe and package tests and marks the others skipped, with a warning in the
 job's summary. After a libcvc release, re-run the job (or `workflow_dispatch`).
 
-The tests run with `CVC_ARI_COVERAGE` set, so each ariglx writes which parts of `main.ari` it
-used, and the workflow's `ari-coverage` job reports them over `ci/arimol/code_base.txt` with
-libcvc's reusable workflow (libcvc's `docs/ARIADNE.md` §13): the figure in its log
-(`ari-coverage.txt`) and its summary, genhtml's pages in the artifact `ari-coverage-html`. It only
-reports, for now. `run.sh` runs each test document as a copy of `main.ari`, so
-`tests/arimol/fold_coverage.py` credits a copy's counts to `main.ari`, and those of its `tests:`
-block to the test document.
+The tests run with `CVC_ARI_COVERAGE` set, so each ariglx writes which parts of `main.ari` and
+`arimol.ari` it used, and the workflow's `ari-coverage` job reports them over
+`ci/arimol/code_base.txt` with libcvc's reusable workflow (libcvc's `docs/ARIADNE.md` §13): the
+figure in its log (`ari-coverage.txt`) and its summary, genhtml's pages in the artifact
+`ari-coverage-html`. It only reports, for now. `run.sh` runs each test document as a copy, beside
+a copy of `share/arimol`, so `tests/arimol/fold_coverage.py` credits a copy's counts to the file
+they were written in: `main.ari`'s lines to `main.ari`, those of the `tests:` block appended to it
+to the test document, and `arimol.ari`'s (and `compose.ari`'s) to theirs.
 
 ## Not here yet
 

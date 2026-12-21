@@ -17,7 +17,7 @@ name: arimol
 # The tests run with CVC_ARI_COVERAGE set, so every ariglx they start writes arimol's document
 # coverage (libcvc 4.0.19 and newer; DSL lines from 4.0.20), and the ari-coverage job reports it
 # over ci/arimol/code_base.txt with libcvc's reusable workflow (transfix/libcvc docs/ARIADNE.md
-# section 13). run.sh credits the `arigl test` copies' counts to main.ari (fold_coverage.py).
+# section 13). run.sh credits the `arigl test` copies' counts to share/arimol (fold_coverage.py).
 #
 # TexMol's Qt application's build is ci.yml's; this workflow is arimol's alone.
 
