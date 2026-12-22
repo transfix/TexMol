@@ -1,7 +1,8 @@
 # compose.ari — arimol's library in another document, the way FoldHub uses it (libcvc's
 # docs/roadmap/MOL-APPS-CONTRACT.md). It is not main.ari: it imports share/arimol/arimol.ari,
 # seeds the keys the library reads, calls its init and tick, and includes its units with args and
-# a slot of its own. tests/arimol/run.sh copies it beside a copy of share/arimol, checks that it
+# a slot of its own. It adds a kind of its own (atoms) and two results of a tool of its own (data.cp_out),
+# as aridock adds its own to arimol's tables. tests/arimol/run.sh copies it beside a copy of share/arimol, checks that it
 # loads with no warning and draws arimol's menus and data browser, and runs its tests with
 # `arigl test`, with the fixtures (tests/arimol/data) in data/ beside it.
 
@@ -23,18 +24,26 @@ state:
     sets: { count: 0 }
     next: 0
     selected: ""
-    current: { molecule: "", volume: "", geometry: "", poses: "", ligand: "" }
-    pick: { molecule: "", volume: "", geometry: "", poses: "", ligand: "" }
-    names: { molecule: "", volume: "", geometry: "", poses: "" }
+    current: { molecule: "", volume: "", geometry: "", poses: "", ligand: "", atoms: "" }
+    pick: { molecule: "", volume: "", geometry: "", poses: "", ligand: "", atoms: "" }
+    names: { molecule: "", volume: "", geometry: "", poses: "", atoms: "" }
     view: { render: 0, molecule: 0, pose: 0, hls: 0 }
     hls: { slot: "" }
+    mirror: { slot: "" }
     status: ""
     ui: { open: 0, file: "", alert: 0, alert_text: "", subject: "", rename: 0, new_name: "", save: 0, save_name: "", answer: "" }
     outputs_of: ""
     jobs: { count: 0 }
     composed: ""
 
-init: (arimol-init)
+# arimol's kinds and results, then the includer's: a kind, atoms, and two results of its tool's
+# output dataset cp_out, a new atom set (drawn, current when none is) and a copy of the molecule
+# (not drawn, never current, and put in data.mirror as well).
+init: |
+  (arimol-init)
+  (arimol-def-kind "atoms" "atom set" ".xyzr")
+  (arimol-def-result "cp_out" "atoms" "atoms" "atoms of" "molecule" "1" "first" "")
+  (arimol-def-result "cp_out" "copy" "molecule" "copy of" "molecule" "0" "no" "mirror")
 
 on_tick: |
   (arimol-take-pdb)
@@ -58,6 +67,11 @@ windows:
   # The data browser under a title and id of the includer's.
   - include: arimol_data_browser
     args: { id: datasets, title: Datasets }
+    # A combo for the includer's kind, in the data browser's `more` slot.
+    slots:
+      more:
+        - include: arimol_current_combo
+          args: { kind: atoms, label: Current atom set }
   - include: arimol_jobs
 
 tests:
@@ -81,3 +95,44 @@ tests:
   includer_args: |
     (assert (state-exists "tree.datasets") "no tree.datasets")
     (assert (not (state-exists "tree.data_browser")) "tree.data_browser exists")
+
+  # The kinds and results tables: arimol's rows and the includer's. A result of the includer's tool
+  # becomes datasets as arimol's tools' do, with its kind's label and extension, and the copy,
+  # which is put in data.mirror as well, takes data.mirror with it when it is closed.
+  includer_tables: |
+    (assert (= (arimol-kind-count) 5) (arimol-kind-count))
+    (assert (= (arimol-kind-label "poses") "docking run"))
+    (assert (= (arimol-kind-label "atoms") "atom set"))
+    (assert (= (arimol-kind-label "other") "other"))
+    (assert (= (arimol-result-count) 9) (arimol-result-count))
+    (assert (= (string.join (arimol-outs) ",") "su_out,hl_out,pt_out,ss_out,cp_out") (arimol-outs))
+    (assert (= (string.join (arimol-alsos) ",") "hls,mirror") (arimol-alsos))
+    (set m (arimol-load "data/1grl.pdb"))
+    (while (!= (state-get "app.current.molecule") m) (sleep 0.05))
+    (set n (arimol-count))
+    (set mol (state-data-get (str-concat "data." m ".molecule")))
+    (data-put "cp_out" "atoms" mol)
+    (data-put "cp_out" "copy" mol)
+    (while (< (arimol-count) (+ n 2)) (sleep 0.05))
+    (set a (arimol-field n "slot"))
+    (set c (arimol-field (+ n 1) "slot"))
+    (assert (= (arimol-kind a) "atoms") (arimol-kind a))
+    (assert (= (arimol-name a) "atoms of 1grl") (arimol-name a))
+    (assert (= (state-get "app.current.atoms") a) (state-get "app.current.atoms"))
+    (assert (= (arimol-save-name a) "atoms of 1grl.xyzr") (arimol-save-name a))
+    (assert (= (arimol-kind c) "molecule") (arimol-kind c))
+    (assert (= (arimol-name c) "copy of 1grl") (arimol-name c))
+    (assert (= (arimol-field (+ n 1) "shown") "0") "the copy is drawn")
+    (assert (= (state-get "app.current.molecule") m) "the copy was made current")
+    (assert (= (state-get "app.mirror.slot") c) (state-get "app.mirror.slot"))
+    (assert (state-exists "data.mirror.molecule") "no data.mirror.molecule")
+    (while (!= (state-get "app.names.atoms") "atoms of 1grl") (sleep 0.05))
+    (arimol-close c)
+    (assert (= (state-get "app.mirror.slot") "") (state-get "app.mirror.slot"))
+    (arimol-close a)
+    (assert (= (state-get "app.current.atoms") "") (state-get "app.current.atoms"))
+    (arimol-close m)
+    ; A kind defined again changes its row; the table does not grow.
+    (arimol-def-kind "atoms" "atoms" ".xyz")
+    (assert (= (arimol-kind-count) 5) (arimol-kind-count))
+    (assert (= (arimol-kind-label "atoms") "atoms"))

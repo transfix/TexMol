@@ -122,7 +122,9 @@ them. Another document can do the same, as FoldHub does with aridock's library b
 ```yaml
 import:
   - arimol.ari                     # beside the document; or ../arimol/arimol.ari from share/<app>
-init: (arimol-init)
+init: |
+  (arimol-init)
+  (arimol-def-kind "atoms" "atom set" ".xyzr")      # a kind of the includer's own, after arimol's
 on_tick: |
   (arimol-take-pdb)
   (arimol-tick)
@@ -140,6 +142,12 @@ windows:
   `tests/arimol/compose.ari` seeds the least it needs.
 - **The rest is `main.ari`'s to copy as needed:** the components the menus open, the tools' steps
   in `on_tick:` and the scene nodes.
+- **Kinds and the tools' results are tables,** not lists in the functions: `app.kinds.<i>` (a
+  kind, what the status line calls it, the extension Save starts from) and `app.results.<n>` (a
+  tool's output, the dataset it becomes, its name, and whether it is drawn and made current).
+  `(arimol-init)` adds arimol's rows. An includer adds its own after it, with `(arimol-def-kind ...)`
+  and `(arimol-def-result ...)`, and puts a combo for its kind (`arimol_current_combo`) in the data
+  browser's `more` slot. `tests/arimol/compose.ari` adds a kind and two results.
 - **The library's header lists its units, args and functions.**
 - **What arimol and aridock share** (the datasets, the current one of each kind, the receptor, the
   ligand, the poses and docking jobs) is libcvc's
